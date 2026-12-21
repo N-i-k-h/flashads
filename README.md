@@ -497,6 +497,7 @@ Latest verified suite results across all three packages:
 
 ## Deployment & Release Documentation
 
+- **Render Cloud Deployment (Frontend + Backend):** [docs/DEPLOYMENT_RENDER.md](docs/DEPLOYMENT_RENDER.md) + Blueprint [render.yaml](render.yaml)
 - **Hostinger VPS (Ubuntu + Nginx + PM2 + HTTPS):** [docs/DEPLOYMENT_HOSTINGER_VPS.md](docs/DEPLOYMENT_HOSTINGER_VPS.md)
 - **Nginx Reverse Proxy Template:** [deploy/nginx.flashads.conf](deploy/nginx.flashads.conf)
 - **PM2 Process Config:** [deploy/ecosystem.config.cjs](deploy/ecosystem.config.cjs)

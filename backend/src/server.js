@@ -11,7 +11,9 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 dotenv.config({ path: path.resolve(__dirname, '../.env') });
 
 const PORT = Number(process.env.PORT) || 5000;
-const HOST = (process.env.HOST || '127.0.0.1').trim();
+// Render requires binding to 0.0.0.0; keep 127.0.0.1 default for local/VPS behind Nginx.
+const DEFAULT_HOST = process.env.RENDER === 'true' ? '0.0.0.0' : '127.0.0.1';
+const HOST = (process.env.HOST || DEFAULT_HOST).trim();
 
 let server = null;
 let isShuttingDown = false;

@@ -1,0 +1,91 @@
+
+services:
+  # 1. Backend API (Node.js + Express + MongoDB Atlas + Private Cloudflare R2)
+  - type: web
+    name: flashads-backend
+    runtime: node
+    rootDir: backend
+    plan: free
+    buildCommand: npm ci --omit=dev
+    startCommand: npm start
+    healthCheckPath: /api/v1/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: NODE_ENV
+        value: production
+      - key: HOST
+        value: 0.0.0.0
+      - key: TRUST_PROXY
+        value: "1"
+      - key: MONGODB_URI
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: TOKEN_HASH_PEPPER
+        generateValue: true
+      - key: JWT_ISSUER
+        value: flashads-api
+      - key: JWT_AUDIENCE
+        value: flashads-admin
+      - key: JWT_ACCESS_EXPIRES_IN
+        value: 15m
+      - key: REFRESH_TOKEN_TTL_DAYS
+        value: "7"
+      - key: COOKIE_SECURE
+        value: "true"
+      # Separate *.onrender.com origins require SameSite=None + Secure cookies.
+      # For first-party cookies across strict browsers, attach custom subdomains on one root domain.
+      - key: COOKIE_SAME_SITE
+        value: none
+      # Set to exact frontend origin with NO trailing slash (e.g. https://flashads-frontend.onrender.com)
+      - key: CLIENT_URL
+        sync: false
+      - key: MAX_FAILED_LOGINS
+        value: "5"
+      - key: ACCOUNT_LOCK_MINUTES
+        value: "15"
+      - key: PASSWORD_RESET_TTL_MINUTES
+        value: "30"
+      - key: PASSWORD_RESET_WEBHOOK_URL
+        sync: false
+      - key: PASSWORD_RESET_WEBHOOK_SECRET
+        sync: false
+      - key: MAX_UPLOAD_SIZE_MB
+        value: "100"
+      # Keep at 1 on 512 MB Free instances; increase to 2 on larger plans.
+      - key: MAX_CONCURRENT_UPLOADS
+        value: "1"
+      - key: R2_SIGNED_URL_TTL_SECONDS
+        value: "900"
+      - key: CLOUDFLARE_ACCOUNT_ID
+        sync: false
+      - key: R2_ACCESS_KEY_ID
+        sync: false
+      - key: R2_SECRET_ACCESS_KEY
+        sync: false
+      - key: R2_BUCKET_NAME
+        sync: false
+      # Keep blank so the Cloudflare R2 bucket remains private (served via signed URLs).
+      - key: R2_PUBLIC_BASE_URL
+        value: ""
+
+  # 2. Admin Web Dashboard (React 19 + Vite Static Site)
+  - type: web
+    name: flashads-frontend
+    runtime: static
+    buildCommand: npm ci && npm run build
+    staticPublishPath: dist
+    pullRequestPreviewsEnabled: false
+    autoDeploy: true
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      # Set to https://<your-backend-service>.onrender.com/api/v1 (must use HTTPS, no trailing slash)
+      - key: VITE_API_BASE_URL
+        sync: false
