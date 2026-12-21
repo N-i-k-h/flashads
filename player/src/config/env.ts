@@ -14,7 +14,8 @@ const DEV_FALLBACK_URL =
     ? 'http://10.0.2.2:5000/api/v1'
     : 'http://localhost:5000/api/v1';
 
-export const API_REQUEST_TIMEOUT_MS = 10000;
+// Allow enough time for hosted free-tier cold starts while keeping offline fallback fast via NetInfo.
+export const API_REQUEST_TIMEOUT_MS = 45000;
 
 const PLACEHOLDER_HOST_PATTERN =
   /(^|\.)(yourdomain\.com|example\.com|example\.org|example\.net)$/i;

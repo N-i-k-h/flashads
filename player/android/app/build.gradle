@@ -75,6 +75,9 @@ def hasReleaseSigning = releaseStoreFile && releaseStorePassword && releaseKeyAl
 def releaseApiUrl = (System.getenv("FLASHADS_PROD_API_URL") ?: project.findProperty("FLASHADS_PROD_API_URL") ?: "").toString().trim()
 def escapedReleaseApiUrl = releaseApiUrl.replace("\\", "\\\\").replace("\"", "\\\"")
 
+def debugApiUrl = (System.getenv("FLASHADS_DEBUG_API_URL") ?: project.findProperty("FLASHADS_DEBUG_API_URL") ?: "https://flashads-be.onrender.com/api/v1").toString().trim()
+def escapedDebugApiUrl = debugApiUrl.replace("\\", "\\\\").replace("\"", "\\\"")
+
 /**
  * The preferred build flavor of JavaScriptCore (JSC)
  *
@@ -120,7 +123,7 @@ android {
     buildTypes {
         debug {
             signingConfig signingConfigs.debug
-            buildConfigField "String", "FLASHADS_API_URL", "\"http://10.0.2.2:5000/api/v1\""
+            buildConfigField "String", "FLASHADS_API_URL", "\"${escapedDebugApiUrl}\""
         }
         release {
             debuggable false
