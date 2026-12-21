@@ -1,0 +1,8 @@
+<resources>
+    <color name="brand_orange">#F36B32</color>
+    <color name="brand_orange_deep">#E05A22</color>
+    <color name="brand_white">#FFFFFF</color>
+    <color name="brand_dark">#222222</color>
+    <color name="ic_launcher_background">#F36B32</color>
+</resources>
+

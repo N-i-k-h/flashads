@@ -1,7 +1,22 @@
-import React, { useState } from 'react';
-import { X, Tv, ArrowRight, CheckCircle2, AlertCircle, Smartphone, Monitor } from 'lucide-react';
-import { useApp } from '../../context/AppContext';
-import { ScreenOrientation } from '../../types';
+import React, { useState, useEffect } from 'react';
+import {
+  X,
+  Tv,
+  Copy,
+  Check,
+  RefreshCw,
+  Clock,
+  Smartphone,
+  Monitor,
+  KeyRound,
+  ExternalLink,
+  ShieldCheck,
+} from 'lucide-react';
+import { useApp } from '../../hooks/useApp';
+import { Screen, ScreenOrientation, VerificationCodePayload } from '../../types';
+import { formatTimeRemaining } from '../../services/screenService';
+import { extractApiError } from '../../services/api';
+import { ScreenStatusBadge } from '../ui/ScreenStatusBadge';
 
 interface PairingModalProps {
   isOpen: boolean;
@@ -9,89 +24,124 @@ interface PairingModalProps {
   onScreenCreated?: (screenId: string) => void;
 }
 
-export const PairingModal: React.FC<PairingModalProps> = ({ isOpen, onClose, onScreenCreated }) => {
-  const { addScreen, showToast } = useApp();
+export const PairingModal: React.FC<PairingModalProps> = ({
+  isOpen,
+  onClose,
+  onScreenCreated,
+}) => {
+  const { screens, registerScreenWithCode, generateVerificationCode, showToast } = useApp();
 
-  const [step, setStep] = useState<1 | 2>(1);
-  const [pairingCode, setPairingCode] = useState('');
-  const [codeError, setCodeError] = useState('');
-  const [isValidating, setIsValidating] = useState(false);
-
-  // Step 2 details
+  const [step, setStep] = useState<'register' | 'code'>('register');
   const [screenName, setScreenName] = useState('');
   const [description, setDescription] = useState('');
   const [orientation, setOrientation] = useState<ScreenOrientation>('landscape');
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [nameError, setNameError] = useState('');
+
+  // Issued code state
+  const [createdScreenId, setCreatedScreenId] = useState<string | null>(null);
+  const [verificationCode, setVerificationCode] = useState<VerificationCodePayload | null>(null);
+  const [copied, setCopied] = useState(false);
+  const [isRegenerating, setIsRegenerating] = useState(false);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  // Live countdown ticker while code screen is open
+  useEffect(() => {
+    if (!isOpen || step !== 'code' || !verificationCode) return;
+    const interval = setInterval(() => setNowMs(Date.now()), 1000);
+    return () => clearInterval(interval);
+  }, [isOpen, step, verificationCode]);
 
   if (!isOpen) return null;
 
+  const liveScreen: Screen | undefined = createdScreenId
+    ? screens.find((s) => s.id === createdScreenId)
+    : undefined;
+
   const handleClose = () => {
-    setStep(1);
-    setPairingCode('');
-    setCodeError('');
+    setStep('register');
     setScreenName('');
     setDescription('');
     setOrientation('landscape');
+    setNameError('');
+    setCreatedScreenId(null);
+    setVerificationCode(null);
+    setCopied(false);
+    setIsSubmitting(false);
+    setIsRegenerating(false);
     onClose();
   };
 
-  const handleCodeSubmit = (e: React.FormEvent) => {
+  const handleGenerateSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const cleanCode = pairingCode.trim().toUpperCase();
-
-    if (!cleanCode) {
-      setCodeError('Please enter the 6-character pairing code shown on your screen.');
+    const trimmed = screenName.trim();
+    if (!trimmed) {
+      setNameError('Please enter a screen name.');
       return;
     }
 
-    if (cleanCode.length < 5) {
-      setCodeError('Pairing code must be at least 5-6 characters.');
-      return;
+    setIsSubmitting(true);
+    setNameError('');
+    try {
+      const { screen, verificationCode: issued } = await registerScreenWithCode({
+        name: trimmed,
+        description: description.trim(),
+        orientation,
+        resolution: orientation === 'landscape' ? '1920 x 1080' : '1080 x 1920',
+        defaultImageDuration: 10,
+      });
+      setCreatedScreenId(screen.id);
+      setVerificationCode(issued);
+      setNowMs(Date.now());
+      setStep('code');
+    } catch (err) {
+      setNameError(extractApiError(err, 'Failed to register screen.').message);
+    } finally {
+      setIsSubmitting(false);
     }
-
-    setIsValidating(true);
-    setCodeError('');
-
-    // Simulate instant validation (accept any 5-6 char code or known demo codes like FLASH1, ABLE24, DEMO01)
-    setTimeout(() => {
-      setIsValidating(false);
-      setScreenName(`Screen ${cleanCode}`);
-      setStep(2);
-    }, 450);
   };
 
-  const handleFinalSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!screenName.trim()) {
-      return;
-    }
-
-    const defaultImages = [
-      'https://images.unsplash.com/photo-1517245386807-bb43f82c33c4?auto=format&fit=crop&w=600&q=80',
-      'https://images.unsplash.com/photo-1555396273-367ea4eb4db5?auto=format&fit=crop&w=600&q=80',
-      'https://images.unsplash.com/photo-1586773860418-d37222d8fce3?auto=format&fit=crop&w=600&q=80',
-      'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=600&q=80'
-    ];
-    const randomThumb = defaultImages[Math.floor(Math.random() * defaultImages.length)];
-
-    const created = addScreen({
-      name: screenName.trim(),
-      description: description.trim() || 'Connected digital signage display player',
-      orientation,
-      thumbnail: randomThumb,
-      resolution: orientation === 'landscape' ? '1920 x 1080' : '1080 x 1920',
-      defaultImageDuration: 10,
-    });
-
-    showToast('success', 'Screen Paired Successfully', `"${screenName}" has been paired and is ready.`);
-    handleClose();
-    if (onScreenCreated) {
-      onScreenCreated(created.id);
+  const handleCopyCode = async () => {
+    if (!verificationCode) return;
+    try {
+      await navigator.clipboard.writeText(verificationCode.code);
+      setCopied(true);
+      showToast('success', 'Code Copied', `Copied ${verificationCode.code} to clipboard.`);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      showToast('info', 'Verification Code', `Code: ${verificationCode.code}`);
     }
   };
+
+  const handleRegenerateCode = async () => {
+    if (!createdScreenId) return;
+    setIsRegenerating(true);
+    try {
+      const nextCode = await generateVerificationCode(createdScreenId);
+      if (nextCode) {
+        setVerificationCode(nextCode);
+        setNowMs(Date.now());
+        setCopied(false);
+      }
+    } finally {
+      setIsRegenerating(false);
+    }
+  };
+
+  const expiryInfo = verificationCode
+    ? formatTimeRemaining(verificationCode.expiresAt, nowMs)
+    : { isExpired: false, label: '15:00', secondsLeft: 900 };
+
+  const expiresAtFormatted = verificationCode
+    ? new Date(verificationCode.expiresAt).toLocaleTimeString([], {
+        hour: '2-digit',
+        minute: '2-digit',
+      })
+    : '';
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs animate-in fade-in duration-150">
-      <div 
+      <div
         className="bg-white rounded-lg shadow-xl border border-gray-200 max-w-lg w-full overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
@@ -103,10 +153,12 @@ export const PairingModal: React.FC<PairingModalProps> = ({ isOpen, onClose, onS
             </div>
             <div>
               <h3 className="text-base font-semibold text-gray-900">
-                {step === 1 ? 'Add New Screen' : 'Configure Display Settings'}
+                {step === 'register' ? 'Add Screen' : 'Screen Verification Code'}
               </h3>
               <p className="text-xs text-gray-500">
-                {step === 1 ? 'Step 1 of 2: Device Pairing' : 'Step 2 of 2: Screen Details'}
+                {step === 'register'
+                  ? 'Register a new screen and generate a 6-digit pairing code'
+                  : 'Provide this 6-digit code to your Flash Ads player'}
               </p>
             </div>
           </div>
@@ -119,84 +171,9 @@ export const PairingModal: React.FC<PairingModalProps> = ({ isOpen, onClose, onS
           </button>
         </div>
 
-        {/* Modal Body */}
-        {step === 1 ? (
-          <form onSubmit={handleCodeSubmit} className="p-6 space-y-5">
-            <div className="bg-gray-50 rounded-md p-4 border border-gray-200 text-xs text-gray-600 space-y-2">
-              <p className="font-semibold text-gray-900 text-sm">How to pair a player:</p>
-              <ol className="list-decimal list-inside space-y-1 pl-1">
-                <li>Install and launch the <span className="font-medium text-gray-900">Flash Ads Player</span> app on your smart display, Fire TV, Raspberry Pi, or Android box.</li>
-                <li>Your display screen will present a unique <span className="font-semibold text-blue-600">6-character pairing code</span>.</li>
-                <li>Enter that pairing code in the field below to connect it to your account.</li>
-              </ol>
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-gray-700 uppercase tracking-wider mb-2">
-                Pairing Code
-              </label>
-              <div className="relative">
-                <input
-                  type="text"
-                  maxLength={8}
-                  placeholder="e.g. FLASH1 or ABLE24"
-                  value={pairingCode}
-                  onChange={(e) => {
-                    setPairingCode(e.target.value.toUpperCase());
-                    setCodeError('');
-                  }}
-                  className={`w-full px-4 py-2.5 text-center text-lg font-mono tracking-widest uppercase border rounded-md focus:outline-none focus:ring-2 ${
-                    codeError
-                      ? 'border-red-400 focus:ring-red-400 text-red-900'
-                      : 'border-gray-300 focus:ring-blue-500 focus:border-blue-500'
-                  }`}
-                  autoFocus
-                />
-              </div>
-
-              {codeError && (
-                <div className="flex items-center gap-1.5 mt-2 text-xs text-red-600">
-                  <AlertCircle className="w-4 h-4 shrink-0" />
-                  <span>{codeError}</span>
-                </div>
-              )}
-
-              <p className="text-[11px] text-gray-400 mt-2">
-                Demo hint: Enter any 5-6 alphanumeric code (e.g., <button type="button" onClick={() => setPairingCode('DEMO99')} className="text-blue-600 underline">DEMO99</button>) to test pairing.
-              </p>
-            </div>
-
-            <div className="flex items-center justify-end space-x-3 pt-3 border-t border-gray-100">
-              <button
-                type="button"
-                onClick={handleClose}
-                className="px-4 py-2 text-xs font-medium text-gray-700 hover:bg-gray-100 rounded-md transition-colors"
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                disabled={isValidating}
-                className="inline-flex items-center space-x-1.5 px-4 py-2 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-md transition-colors shadow-xs disabled:opacity-50"
-              >
-                {isValidating ? (
-                  <span>Checking...</span>
-                ) : (
-                  <>
-                    <span>Next</span>
-                    <ArrowRight className="w-3.5 h-3.5" />
-                  </>
-                )}
-              </button>
-            </div>
-          </form>
-        ) : (
-          <form onSubmit={handleFinalSubmit} className="p-6 space-y-4">
-            <div className="flex items-center gap-2 p-3 bg-emerald-50 text-emerald-800 rounded-md text-xs border border-emerald-200">
-              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-              <span>Player verified with pairing code <strong>{pairingCode}</strong></span>
-            </div>
-
+        {/* Step 1: Admin Screen Registration */}
+        {step === 'register' ? (
+          <form onSubmit={handleGenerateSubmit} className="p-6 space-y-4">
             <div>
               <label className="block text-xs font-semibold text-gray-700 mb-1">
                 Screen Name <span className="text-red-500">*</span>
@@ -204,23 +181,28 @@ export const PairingModal: React.FC<PairingModalProps> = ({ isOpen, onClose, onS
               <input
                 type="text"
                 required
-                placeholder="e.g. Reception Lobby Screen"
+                placeholder="e.g. Reception Lobby Display"
                 value={screenName}
-                onChange={(e) => setScreenName(e.target.value)}
+                onChange={(e) => {
+                  setScreenName(e.target.value);
+                  setNameError('');
+                }}
                 className="w-full px-3 py-2 text-xs border border-gray-300 rounded-md focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500"
+                autoFocus
               />
+              {nameError && <p className="text-xs text-red-600 mt-1">{nameError}</p>}
             </div>
 
             <div>
               <label className="block text-xs font-semibold text-gray-700 mb-1">
                 Description (Optional)
               </label>
-              <input
-                type="text"
-                placeholder="e.g. Ground floor entrance waiting area"
+              <textarea
+                rows={2}
+                placeholder="e.g. Ground floor entrance waiting area screen"
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
-                className="w-full px-3 py-2 text-xs border border-gray-300 rounded-md focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500"
+                className="w-full px-3 py-2 text-xs border border-gray-300 rounded-md focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500 resize-none"
               />
             </div>
 
@@ -232,7 +214,7 @@ export const PairingModal: React.FC<PairingModalProps> = ({ isOpen, onClose, onS
                 <button
                   type="button"
                   onClick={() => setOrientation('landscape')}
-                  className={`flex items-center justify-center gap-2 p-3 border rounded-md text-xs font-medium transition-colors ${
+                  className={`flex items-center justify-center gap-2 p-2.5 border rounded-md text-xs font-medium transition-colors ${
                     orientation === 'landscape'
                       ? 'border-blue-600 bg-blue-50/50 text-blue-700 font-semibold'
                       : 'border-gray-200 hover:bg-gray-50 text-gray-700'
@@ -244,7 +226,7 @@ export const PairingModal: React.FC<PairingModalProps> = ({ isOpen, onClose, onS
                 <button
                   type="button"
                   onClick={() => setOrientation('portrait')}
-                  className={`flex items-center justify-center gap-2 p-3 border rounded-md text-xs font-medium transition-colors ${
+                  className={`flex items-center justify-center gap-2 p-2.5 border rounded-md text-xs font-medium transition-colors ${
                     orientation === 'portrait'
                       ? 'border-blue-600 bg-blue-50/50 text-blue-700 font-semibold'
                       : 'border-gray-200 hover:bg-gray-50 text-gray-700'
@@ -256,31 +238,157 @@ export const PairingModal: React.FC<PairingModalProps> = ({ isOpen, onClose, onS
               </div>
             </div>
 
-            <div className="flex items-center justify-between pt-4 border-t border-gray-100">
+            <div className="bg-gray-50 rounded-md p-3.5 border border-gray-200 text-xs text-gray-600 flex items-start gap-2.5">
+              <ShieldCheck className="w-4 h-4 text-blue-600 shrink-0 mt-0.5" />
+              <p>
+                A unique one-time <strong>6-digit verification code</strong> will be generated. The
+                screen remains in <strong>Pending Verification</strong> until paired on the player.
+              </p>
+            </div>
+
+            <div className="flex items-center justify-end space-x-2.5 pt-3 border-t border-gray-100">
               <button
                 type="button"
-                onClick={() => setStep(1)}
-                className="px-3 py-1.5 text-xs text-gray-600 hover:text-gray-900"
+                onClick={handleClose}
+                className="px-4 py-2 text-xs font-medium text-gray-700 hover:bg-gray-100 rounded-md transition-colors"
               >
-                Back
+                Cancel
               </button>
-              <div className="flex space-x-2">
-                <button
-                  type="button"
-                  onClick={handleClose}
-                  className="px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-100 rounded-md"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="px-4 py-2 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-md shadow-xs transition-colors"
-                >
-                  Complete Pairing
-                </button>
-              </div>
+              <button
+                type="submit"
+                disabled={isSubmitting}
+                className="inline-flex items-center space-x-1.5 px-4 py-2 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-md transition-colors shadow-xs disabled:opacity-50"
+              >
+                <KeyRound className="w-3.5 h-3.5" />
+                <span>{isSubmitting ? 'Generating...' : 'Generate Verification Code'}</span>
+              </button>
             </div>
           </form>
+        ) : (
+          /* Step 2: Display Generated 6-Digit Verification Code */
+          <div className="p-6 space-y-5">
+            <div className="flex items-center justify-between gap-3 bg-gray-50 border border-gray-200 rounded-md px-3.5 py-2.5">
+              <div className="min-w-0">
+                <p className="text-xs font-semibold text-gray-900 truncate">
+                  {liveScreen?.name || screenName}
+                </p>
+                <p className="text-[11px] text-gray-500 font-mono truncate">
+                  ID: {createdScreenId}
+                </p>
+              </div>
+              <ScreenStatusBadge status={liveScreen?.status || 'pending_verification'} />
+            </div>
+
+            {/* 6-digit code showcase */}
+            <div className="text-center space-y-3 py-2">
+              <span className="block text-[11px] font-semibold uppercase tracking-wider text-gray-500">
+                6-Digit Verification Code
+              </span>
+
+              <div className="flex items-center justify-center gap-2" aria-label="Verification Code">
+                {(verificationCode?.code || '000000').split('').map((digit, idx) => (
+                  <div
+                    key={idx}
+                    className={`w-11 h-14 flex items-center justify-center rounded-lg border-2 text-2xl font-bold font-mono select-all ${
+                      expiryInfo.isExpired
+                        ? 'border-rose-200 bg-rose-50 text-rose-400 line-through'
+                        : 'border-blue-200 bg-blue-50/40 text-gray-900'
+                    }`}
+                  >
+                    {digit}
+                  </div>
+                ))}
+              </div>
+
+              {/* Expiration + Copy + Regenerate */}
+              <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={handleCopyCode}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-gray-700 bg-white border border-gray-300 hover:bg-gray-50 rounded-md transition-colors"
+                >
+                  {copied ? (
+                    <>
+                      <Check className="w-3.5 h-3.5 text-emerald-600" />
+                      <span className="text-emerald-700">Copied</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="w-3.5 h-3.5 text-gray-500" />
+                      <span>Copy Code</span>
+                    </>
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleRegenerateCode}
+                  disabled={isRegenerating}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-blue-700 bg-blue-50 border border-blue-200 hover:bg-blue-100 rounded-md transition-colors disabled:opacity-50"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${isRegenerating ? 'animate-spin' : ''}`} />
+                  <span>Regenerate Code</span>
+                </button>
+              </div>
+
+              <div
+                className={`inline-flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-full ${
+                  expiryInfo.isExpired
+                    ? 'bg-rose-50 text-rose-700 border border-rose-200'
+                    : 'bg-amber-50 text-amber-800 border border-amber-200'
+                }`}
+              >
+                <Clock className="w-3.5 h-3.5" />
+                {expiryInfo.isExpired ? (
+                  <span>Code expired — click Regenerate Code</span>
+                ) : (
+                  <span>
+                    Expires in <strong>{expiryInfo.label}</strong> (at {expiresAtFormatted})
+                  </span>
+                )}
+              </div>
+            </div>
+
+            <div className="bg-gray-50 rounded-md p-3.5 border border-gray-200 text-xs text-gray-600 space-y-1.5">
+              <p className="font-semibold text-gray-900">Next step on the player device:</p>
+              <p>
+                Open the player setup page at{' '}
+                <a
+                  href="/player/setup"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-blue-600 font-semibold hover:underline inline-flex items-center gap-1"
+                >
+                  /player/setup
+                  <ExternalLink className="w-3 h-3" />
+                </a>{' '}
+                and enter the 6-digit code above to verify and pair this screen.
+              </p>
+            </div>
+
+            <div className="flex items-center justify-between pt-3 border-t border-gray-100">
+              <button
+                type="button"
+                onClick={handleClose}
+                className="px-4 py-2 text-xs font-medium text-gray-700 hover:bg-gray-100 rounded-md transition-colors"
+              >
+                Close
+              </button>
+              {createdScreenId && onScreenCreated && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const id = createdScreenId;
+                    handleClose();
+                    onScreenCreated(id);
+                  }}
+                  className="px-4 py-2 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-md shadow-xs transition-colors"
+                >
+                  View Screen Details
+                </button>
+              )}
+            </div>
+          </div>
         )}
       </div>
     </div>

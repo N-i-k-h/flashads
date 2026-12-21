@@ -1,85 +1,115 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
-import { Zap, Moon, Sun, ChevronDown, LogOut, User as UserIcon, Shield, Settings, MonitorPlay } from 'lucide-react';
-import { useApp } from '../../context/AppContext';
-import { useAuth } from '../../context/AuthContext';
+import {
+  Moon,
+  Sun,
+  ChevronDown,
+  LogOut,
+  User as UserIcon,
+  Shield,
+  Monitor,
+  MonitorPlay,
+  FolderOpen,
+  ListVideo,
+  LayoutDashboard,
+} from 'lucide-react';
+import { useApp } from '../../hooks/useApp';
+import { useAuth } from '../../hooks/useAuth';
+import { AccountProfileModal } from '../dialogs/AccountProfileModal';
+import { FlashAdsLogo } from '../ui/FlashAdsLogo';
 
 export const Navbar: React.FC = () => {
   const { theme, toggleTheme } = useApp();
   const { currentUser, logout } = useAuth();
   const [isAdminDropdownOpen, setIsAdminDropdownOpen] = useState(false);
+  const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
   const navigate = useNavigate();
 
-  // Close dropdown on click outside
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
       if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
         setIsAdminDropdownOpen(false);
       }
     };
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setIsAdminDropdownOpen(false);
+      }
+    };
     document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
+    document.addEventListener('keydown', handleEscape);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleEscape);
+    };
   }, []);
 
-  const handleLogout = () => {
-    logout();
-    navigate('/login');
+  const handleLogout = async () => {
+    if (isLoggingOut) return;
+    setIsLoggingOut(true);
+    try {
+      await logout();
+    } catch {
+      // AuthContext clears session in finally; navigate safely to login
+    } finally {
+      setIsLoggingOut(false);
+      setIsAdminDropdownOpen(false);
+      navigate('/login');
+    }
   };
 
+  const initials = (currentUser?.name || 'AD')
+    .split(' ')
+    .map((part) => part[0])
+    .join('')
+    .slice(0, 2)
+    .toUpperCase();
+
+  const navLinkClass = ({ isActive }: { isActive: boolean }) =>
+    `inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 h-full text-xs sm:text-sm font-medium transition-colors border-b-2 whitespace-nowrap ${isActive
+      ? 'text-[#F36B32] border-[#F36B32] font-semibold'
+      : 'text-[#777777] hover:text-[#222222] dark:text-gray-300 dark:hover:text-white border-transparent hover:border-[#E5E7EB]'
+    }`;
+
   return (
-    <header className="sticky top-0 z-40 w-full bg-white border-b border-gray-200">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex items-center justify-between h-14 sm:h-16">
+    <header className="sticky top-0 z-40 w-full bg-white dark:bg-gray-900 border-b border-[#E5E7EB] dark:border-gray-800">
+      <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">
+        <div className="flex items-center justify-between gap-2 h-14 sm:h-16">
           {/* Left Brand & Primary Navigation */}
-          <div className="flex items-center space-x-6 sm:space-x-10">
-            {/* Brand Logo */}
-            <NavLink to="/screens" className="flex items-center space-x-2 group focus:outline-none">
-              <div className="w-8 h-8 rounded-md bg-gradient-to-tr from-amber-500 to-rose-600 flex items-center justify-center text-white shadow-sm">
-                <Zap className="w-5 h-5 fill-current" />
-              </div>
-              <span className="text-lg font-bold tracking-tight text-gray-900">
-                Flash <span className="text-rose-600 font-extrabold">Ads</span>
-              </span>
+          <div className="flex items-center gap-3 sm:gap-8 h-full min-w-0">
+            <NavLink
+              to="/dashboard"
+              className="flex items-center group focus:outline-none shrink-0"
+              aria-label="Flash Ads Dashboard"
+            >
+              <FlashAdsLogo size="sm" />
             </NavLink>
 
-            {/* Horizontal Nav Links: Content & Screens */}
-            <nav className="flex items-center space-x-1 sm:space-x-2 h-14 sm:h-16">
-              <NavLink
-                to="/content"
-                className={({ isActive }) =>
-                  `inline-flex items-center px-3 py-1.5 h-full text-sm font-medium transition-colors border-b-2 ${
-                    isActive
-                      ? 'text-pink-600 border-pink-600 font-semibold'
-                      : 'text-gray-600 hover:text-gray-900 border-transparent hover:border-gray-300'
-                  }`
-                }
-              >
-                Content
+            <nav aria-label="Primary navigation" className="flex items-center gap-0.5 sm:gap-2 h-full overflow-x-auto">
+              <NavLink to="/screens" className={navLinkClass}>
+                <Monitor className="w-4 h-4 shrink-0" />
+                <span>Screens</span>
               </NavLink>
-
-              <NavLink
-                to="/screens"
-                className={({ isActive }) =>
-                  `inline-flex items-center px-3 py-1.5 h-full text-sm font-medium transition-colors border-b-2 ${
-                    isActive
-                      ? 'text-pink-600 border-pink-600 font-semibold'
-                      : 'text-gray-600 hover:text-gray-900 border-transparent hover:border-gray-300'
-                  }`
-                }
-              >
-                Screens
+              <NavLink to="/content" className={navLinkClass}>
+                <FolderOpen className="w-4 h-4 shrink-0" />
+                <span>Content / Library</span>
+              </NavLink>
+              <NavLink to="/playlists" className={navLinkClass}>
+                <ListVideo className="w-4 h-4 shrink-0" />
+                <span>Playlists</span>
               </NavLink>
             </nav>
           </div>
 
-          {/* Right Controls: Dark Mode, Admin Dropdown, Avatar */}
-          <div className="flex items-center space-x-3 sm:space-x-4">
-            {/* Theme Toggle */}
+          {/* Right Controls */}
+          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
             <button
+              type="button"
               onClick={toggleTheme}
               title={`Switch to ${theme === 'light' ? 'dark' : 'light'} mode`}
-              className="p-2 text-gray-500 hover:text-gray-700 hover:bg-gray-100 rounded-full transition-colors focus:outline-none"
+              className="p-2 text-[#777777] hover:text-[#222222] dark:hover:text-white hover:bg-gray-100 dark:hover:bg-gray-800 rounded-full transition-colors focus:outline-none"
               aria-label="Toggle theme"
             >
               {theme === 'light' ? (
@@ -89,72 +119,98 @@ export const Navbar: React.FC = () => {
               )}
             </button>
 
-            {/* Admin Dropdown Menu */}
             <div className="relative" ref={dropdownRef}>
               <button
-                onClick={() => setIsAdminDropdownOpen(!isAdminDropdownOpen)}
-                className="flex items-center space-x-2 p-1.5 rounded-lg text-sm font-medium text-gray-700 hover:bg-gray-50 border border-transparent hover:border-gray-200 transition-colors focus:outline-none"
+                type="button"
+                aria-expanded={isAdminDropdownOpen}
+                aria-haspopup="menu"
+                onClick={() => setIsAdminDropdownOpen((prev) => !prev)}
+                className="flex items-center gap-2 p-1.5 rounded-lg text-sm font-medium text-[#222222] dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-800 border border-transparent hover:border-[#E5E7EB] dark:hover:border-gray-700 transition-colors focus:outline-none"
               >
-                {/* Circular Avatar */}
                 <div className="relative">
-                  <img
-                    src={currentUser?.avatar || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=120&q=80'}
-                    alt={currentUser?.name || 'Admin'}
-                    className="w-8 h-8 rounded-full object-cover ring-1 ring-gray-200"
-                  />
-                  <span className="absolute bottom-0 right-0 w-2.5 h-2.5 bg-emerald-500 rounded-full ring-2 ring-white" />
+                  {currentUser?.avatar ? (
+                    <img
+                      src={currentUser.avatar}
+                      alt={currentUser.name}
+                      className="w-8 h-8 rounded-full object-cover ring-1 ring-[#E5E7EB]"
+                    />
+                  ) : (
+                    <div className="w-8 h-8 rounded-full bg-[#F36B32] text-white text-xs font-bold flex items-center justify-center">
+                      {initials}
+                    </div>
+                  )}
+                  <span className="absolute bottom-0 right-0 w-2.5 h-2.5 bg-[#16A34A] rounded-full ring-2 ring-white dark:ring-gray-900" />
                 </div>
 
-                <span className="hidden md:inline-block text-xs font-semibold text-gray-800">
-                  {currentUser?.name || 'Alexander Wright'}
+                <span className="hidden md:inline-block text-xs font-semibold text-[#222222] dark:text-gray-200">
+                  {currentUser?.name || 'Admin'}
                 </span>
-                <ChevronDown className="w-3.5 h-3.5 text-gray-400" />
+                <ChevronDown className="w-3.5 h-3.5 text-[#777777]" />
               </button>
 
-              {/* Dropdown Popover */}
               {isAdminDropdownOpen && (
-                <div className="absolute right-0 mt-2 w-56 bg-white rounded-lg shadow-lg border border-gray-200 py-1.5 z-50 animate-in fade-in slide-in-from-top-2 duration-150">
-                  <div className="px-3.5 py-2 border-b border-gray-100">
-                    <p className="text-xs font-semibold text-gray-900 truncate">
-                      {currentUser?.name || 'Alexander Wright'}
+                <div
+                  role="menu"
+                  className="absolute right-0 mt-2 w-56 bg-white dark:bg-gray-800 rounded-xl shadow-lg border border-[#E5E7EB] dark:border-gray-700 py-1.5 z-50"
+                >
+                  <div className="px-3.5 py-2 border-b border-[#E5E7EB] dark:border-gray-700">
+                    <p className="text-xs font-semibold text-[#222222] dark:text-white truncate">
+                      {currentUser?.name || 'Admin'}
                     </p>
-                    <p className="text-[11px] text-gray-500 truncate">
-                      {currentUser?.email || 'alex@flashads.io'}
+                    <p className="text-[11px] text-[#777777] dark:text-gray-400 truncate">
+                      {currentUser?.email || ''}
                     </p>
-                    <div className="mt-1 flex items-center gap-1.5 text-[10px] font-medium text-rose-600 bg-rose-50 px-2 py-0.5 rounded w-fit">
+                    <div className="mt-1 flex items-center gap-1.5 text-[10px] font-medium text-[#F36B32] bg-[#FFF1E9] dark:bg-orange-950/40 px-2 py-0.5 rounded w-fit">
                       <Shield className="w-3 h-3" />
-                      Administrator
+                      {currentUser?.role || 'Administrator'}
                     </div>
                   </div>
 
                   <div className="py-1">
                     <button
+                      type="button"
+                      onClick={() => {
+                        setIsAdminDropdownOpen(false);
+                        navigate('/dashboard');
+                      }}
+                      className="w-full text-left flex items-center px-3.5 py-2 text-xs text-[#222222] dark:text-gray-200 hover:bg-[#FFF1E9] dark:hover:bg-gray-700"
+                    >
+                      <LayoutDashboard className="w-4 h-4 mr-2.5 text-[#777777]" />
+                      Dashboard
+                    </button>
+                    <button
+                      type="button"
                       onClick={() => {
                         setIsAdminDropdownOpen(false);
                         navigate('/screens');
                       }}
-                      className="w-full text-left flex items-center px-3.5 py-2 text-xs text-gray-700 hover:bg-gray-50"
+                      className="w-full text-left flex items-center px-3.5 py-2 text-xs text-[#222222] dark:text-gray-200 hover:bg-[#FFF1E9] dark:hover:bg-gray-700"
                     >
-                      <MonitorPlay className="w-4 h-4 mr-2.5 text-gray-400" />
+                      <MonitorPlay className="w-4 h-4 mr-2.5 text-[#777777]" />
                       Screens & Players
                     </button>
-                    <div className="px-3.5 py-2 text-xs text-gray-500 flex items-center">
-                      <UserIcon className="w-4 h-4 mr-2.5 text-gray-400" />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsAdminDropdownOpen(false);
+                        setIsProfileModalOpen(true);
+                      }}
+                      className="w-full text-left flex items-center px-3.5 py-2 text-xs text-[#222222] dark:text-gray-200 hover:bg-[#FFF1E9] dark:hover:bg-gray-700"
+                    >
+                      <UserIcon className="w-4 h-4 mr-2.5 text-[#777777]" />
                       Account Profile
-                    </div>
-                    <div className="px-3.5 py-2 text-xs text-gray-500 flex items-center">
-                      <Settings className="w-4 h-4 mr-2.5 text-gray-400" />
-                      Player Preferences
-                    </div>
+                    </button>
                   </div>
 
-                  <div className="border-t border-gray-100 pt-1">
+                  <div className="border-t border-[#E5E7EB] dark:border-gray-700 pt-1">
                     <button
+                      type="button"
+                      disabled={isLoggingOut}
                       onClick={handleLogout}
-                      className="w-full text-left flex items-center px-3.5 py-2 text-xs text-rose-600 hover:bg-rose-50"
+                      className="w-full text-left flex items-center px-3.5 py-2 text-xs text-[#DC2626] hover:bg-red-50 dark:hover:bg-red-900/20 disabled:opacity-60"
                     >
                       <LogOut className="w-4 h-4 mr-2.5" />
-                      Sign Out
+                      {isLoggingOut ? 'Signing Out...' : 'Sign Out'}
                     </button>
                   </div>
                 </div>
@@ -163,6 +219,13 @@ export const Navbar: React.FC = () => {
           </div>
         </div>
       </div>
+
+      {isProfileModalOpen && (
+        <AccountProfileModal
+          isOpen={isProfileModalOpen}
+          onClose={() => setIsProfileModalOpen(false)}
+        />
+      )}
     </header>
   );
 };

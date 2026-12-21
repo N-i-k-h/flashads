@@ -8,6 +8,12 @@
     color: #1E293B;
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   }
+
+  html.dark body {
+    background-color: #0B1120;
+    color: #F1F5F9;
+    color-scheme: dark;
+  }
 }
 
 /* Custom sleek scrollbar */
@@ -29,8 +35,266 @@
   background: #94A3B8;
 }
 
+html.dark ::-webkit-scrollbar-thumb {
+  background: #334155;
+}
+
+html.dark ::-webkit-scrollbar-thumb:hover {
+  background: #475569;
+}
+
 /* Glassmorphism subtle card styling */
 .glass-panel {
   background: rgba(255, 255, 255, 0.95);
   backdrop-filter: blur(8px);
+}
+
+html.dark .glass-panel {
+  background: rgba(17, 24, 39, 0.95);
+}
+
+/* Comprehensive Dark Mode Theme Mapping for Admin Dashboard Shell */
+html.dark .app-shell header {
+  background-color: #111827;
+  border-color: #1F2937;
+}
+
+html.dark .app-shell .bg-white {
+  background-color: #111827;
+}
+
+html.dark .app-shell .bg-white\/95,
+html.dark .app-shell .bg-white\/90 {
+  background-color: rgba(17, 24, 39, 0.92);
+}
+
+html.dark .app-shell .bg-gray-50,
+html.dark .app-shell .bg-gray-50\/50,
+html.dark .app-shell .bg-slate-50,
+html.dark .app-shell .bg-slate-50\/50 {
+  background-color: #1E293B;
+}
+
+html.dark .app-shell .bg-gray-100,
+html.dark .app-shell .bg-slate-100 {
+  background-color: #1F2937;
+}
+
+html.dark .app-shell .border-gray-100,
+html.dark .app-shell .border-gray-200,
+html.dark .app-shell .border-gray-300,
+html.dark .app-shell .border-slate-100,
+html.dark .app-shell .border-slate-200,
+html.dark .app-shell .border-slate-300 {
+  border-color: #2D3748;
+}
+
+html.dark .app-shell .text-gray-900,
+html.dark .app-shell .text-slate-900 {
+  color: #F8FAFC;
+}
+
+html.dark .app-shell .text-gray-800,
+html.dark .app-shell .text-slate-800 {
+  color: #E2E8F0;
+}
+
+html.dark .app-shell .text-gray-700,
+html.dark .app-shell .text-slate-700 {
+  color: #CBD5E1;
+}
+
+html.dark .app-shell .text-gray-600,
+html.dark .app-shell .text-slate-600 {
+  color: #94A3B8;
+}
+
+html.dark .app-shell .text-gray-500,
+html.dark .app-shell .text-slate-500,
+html.dark .app-shell .text-gray-400,
+html.dark .app-shell .text-slate-400 {
+  color: #94A3B8;
+}
+
+html.dark .app-shell .hover\:bg-gray-50:hover,
+html.dark .app-shell .hover\:bg-gray-100:hover,
+html.dark .app-shell .hover\:bg-gray-200:hover,
+html.dark .app-shell .hover\:bg-slate-50:hover,
+html.dark .app-shell .hover\:bg-slate-100:hover {
+  background-color: #273549;
+}
+
+html.dark .app-shell .hover\:text-gray-900:hover,
+html.dark .app-shell .hover\:text-gray-800:hover,
+html.dark .app-shell .hover\:text-gray-700:hover,
+html.dark .app-shell .hover\:text-gray-600:hover {
+  color: #F8FAFC;
+}
+
+html.dark .app-shell .hover\:border-gray-300:hover,
+html.dark .app-shell .hover\:border-gray-400:hover {
+  border-color: #475569;
+}
+
+html.dark .app-shell input:not([type="checkbox"]):not([type="radio"]),
+html.dark .app-shell textarea,
+html.dark .app-shell select {
+  background-color: #0F172A;
+  color: #F1F5F9;
+  border-color: #334155;
+  color-scheme: dark;
+}
+
+html.dark .app-shell input::placeholder,
+html.dark .app-shell textarea::placeholder {
+  color: #64748B;
+}
+
+/* Status & Semantic Tints in Dark Mode */
+html.dark .app-shell .bg-blue-50,
+html.dark .app-shell .bg-blue-50\/50,
+html.dark .app-shell .bg-blue-50\/40,
+html.dark .app-shell .bg-blue-50\/30 {
+  background-color: rgba(37, 99, 235, 0.16);
+}
+
+html.dark .app-shell .bg-emerald-50 {
+  background-color: rgba(16, 185, 129, 0.16);
+}
+
+html.dark .app-shell .bg-amber-50,
+html.dark .app-shell .bg-amber-100 {
+  background-color: rgba(245, 158, 11, 0.16);
+}
+
+html.dark .app-shell .bg-rose-50,
+html.dark .app-shell .bg-rose-100,
+html.dark .app-shell .bg-red-50 {
+  background-color: rgba(244, 63, 94, 0.16);
+}
+
+html.dark .app-shell .border-blue-200,
+html.dark .app-shell .border-blue-300 {
+  border-color: rgba(59, 130, 246, 0.35);
+}
+
+html.dark .app-shell .border-emerald-200 {
+  border-color: rgba(16, 185, 129, 0.35);
+}
+
+html.dark .app-shell .border-amber-200 {
+  border-color: rgba(245, 158, 11, 0.35);
+}
+
+html.dark .app-shell .border-rose-200,
+html.dark .app-shell .border-red-200 {
+  border-color: rgba(244, 63, 94, 0.35);
+}
+
+html.dark .app-shell .text-blue-600,
+html.dark .app-shell .text-blue-700,
+html.dark .app-shell .text-blue-900 {
+  color: #60A5FA;
+}
+
+html.dark .app-shell .text-emerald-700 {
+  color: #34D399;
+}
+
+html.dark .app-shell .text-amber-700,
+html.dark .app-shell .text-amber-800 {
+  color: #FBBF24;
+}
+
+html.dark .app-shell .text-rose-600,
+html.dark .app-shell .text-rose-700,
+html.dark .app-shell .text-rose-800,
+html.dark .app-shell .text-red-600 {
+  color: #FB7185;
+}
+
+html.dark .app-shell .text-pink-600 {
+  color: #F472B6;
+}
+
+html.dark .app-shell .border-pink-600 {
+  border-color: #F472B6;
+}
+
+html.dark .app-shell .hover\:bg-blue-50:hover,
+html.dark .app-shell .hover\:bg-blue-100:hover,
+html.dark .app-shell .hover\:bg-blue-50\/30:hover {
+  background-color: rgba(37, 99, 235, 0.24);
+}
+
+html.dark .app-shell .hover\:bg-rose-50:hover,
+html.dark .app-shell .hover\:bg-red-50:hover {
+  background-color: rgba(244, 63, 94, 0.24);
+}
+
+/* Keep solid buttons crisp white */
+html.dark .app-shell .text-white {
+  color: #FFFFFF;
+}
+
+html.dark .app-shell .ring-white {
+  --tw-ring-color: #111827;
+}
+
+/* Flash Ads TV-Style Loader Animations */
+@keyframes fa-ad-slide {
+  0%, 38% {
+    transform: translateX(0%);
+  }
+  50%, 88% {
+    transform: translateX(-50%);
+  }
+  100% {
+    transform: translateX(0%);
+  }
+}
+
+@keyframes fa-progress-sweep {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(220%);
+  }
+}
+
+@keyframes fa-bar-pulse {
+  0%, 100% {
+    transform: scaleY(0.55);
+    opacity: 0.6;
+  }
+  50% {
+    transform: scaleY(1);
+    opacity: 1;
+  }
+}
+
+.fa-tv-ad-track {
+  animation: fa-ad-slide 2.8s ease-in-out infinite;
+  will-change: transform;
+}
+
+.fa-progress-sweep {
+  animation: fa-progress-sweep 1.35s ease-in-out infinite;
+  will-change: transform;
+}
+
+.fa-bar-pulse {
+  animation: fa-bar-pulse 0.9s ease-in-out infinite;
+  transform-origin: center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fa-tv-ad-track,
+  .fa-progress-sweep,
+  .fa-bar-pulse {
+    animation: none;
+    transform: none;
+    opacity: 1;
+  }
 }

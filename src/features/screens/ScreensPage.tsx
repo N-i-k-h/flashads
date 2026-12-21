@@ -11,22 +11,26 @@ import {
   ExternalLink, 
   Monitor, 
   Smartphone,
-  CheckCircle,
-  XCircle,
   Clock,
-  Tv
+  Tv,
+  AlertCircle,
+  RefreshCw
 } from 'lucide-react';
-import { useApp } from '../../context/AppContext';
+import { useApp } from '../../hooks/useApp';
 import { PairingModal } from '../../components/dialogs/PairingModal';
+import { ScreenStatusBadge } from '../../components/ui/ScreenStatusBadge';
+import { SCREEN_STATUS_META } from '../../components/ui/screenStatusMeta';
+import { Modal } from '../../components/ui/Modal';
+import { FlashAdsLoader } from '../../components/ui/FlashAdsLoader';
 import { Screen, ScreenStatus } from '../../types';
 
 export const ScreensPage: React.FC = () => {
-  const { screens, deleteScreen, updateScreen, showToast } = useApp();
+  const { screens, deleteScreen, updateScreen, isLoadingData, dataError, refreshAllData } = useApp();
   const navigate = useNavigate();
 
   // Controls state
   const [searchQuery, setSearchQuery] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'all' | 'online' | 'offline'>('all');
+  const [statusFilter, setStatusFilter] = useState<'all' | ScreenStatus>('all');
   const [sortBy, setSortBy] = useState<'name-asc' | 'name-desc' | 'last-seen' | 'status'>('name-asc');
   
   // Dropdowns / Modals
@@ -83,25 +87,59 @@ export const ScreensPage: React.FC = () => {
     .sort((a, b) => {
       if (sortBy === 'name-asc') return a.name.localeCompare(b.name);
       if (sortBy === 'name-desc') return b.name.localeCompare(a.name);
-      if (sortBy === 'status') return a.status.localeCompare(b.status);
-      if (sortBy === 'last-seen') return a.lastSeen.localeCompare(b.lastSeen);
+      if (sortBy === 'status') {
+        const rank: Record<Screen['status'], number> = {
+          online: 0,
+          verified: 1,
+          pending_verification: 2,
+          offline: 3,
+          revoked: 4,
+        };
+        const diff = (rank[a.status] ?? 9) - (rank[b.status] ?? 9);
+        return diff !== 0 ? diff : a.name.localeCompare(b.name);
+      }
+      if (sortBy === 'last-seen') {
+        const timeA = a.lastSeenAt ? Date.parse(a.lastSeenAt) : -1;
+        const timeB = b.lastSeenAt ? Date.parse(b.lastSeenAt) : -1;
+        const safeA = Number.isNaN(timeA) ? -1 : timeA;
+        const safeB = Number.isNaN(timeB) ? -1 : timeB;
+        return safeB - safeA;
+      }
       return 0;
     });
+
+  const [isSavingEdit, setIsSavingEdit] = useState(false);
+  const [editError, setEditError] = useState<string | null>(null);
+  const [isDeletingScreen, setIsDeletingScreen] = useState(false);
 
   const handleOpenEdit = (screen: Screen, e: React.MouseEvent) => {
     e.stopPropagation();
     setOpenMenuScreenId(null);
     setEditingScreen(screen);
     setEditNameValue(screen.name);
+    setEditError(null);
   };
 
-  const handleSaveEdit = (e: React.FormEvent) => {
+  const handleSaveEdit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!editingScreen || !editNameValue.trim()) return;
-
-    updateScreen(editingScreen.id, { name: editNameValue.trim() });
-    showToast('success', 'Screen Renamed', `Screen has been renamed to "${editNameValue.trim()}".`);
-    setEditingScreen(null);
+    if (!editingScreen || isSavingEdit) return;
+    const trimmed = editNameValue.trim();
+    if (!trimmed) {
+      setEditError('Screen name cannot be empty.');
+      return;
+    }
+    setIsSavingEdit(true);
+    setEditError(null);
+    try {
+      await updateScreen(editingScreen.id, { name: trimmed });
+      setEditingScreen(null);
+    } catch (error) {
+      setEditError(
+        error instanceof Error ? error.message : 'Failed to update screen.'
+      );
+    } finally {
+      setIsSavingEdit(false);
+    }
   };
 
   const handleOpenDelete = (screen: Screen, e: React.MouseEvent) => {
@@ -110,11 +148,17 @@ export const ScreensPage: React.FC = () => {
     setDeletingScreen(screen);
   };
 
-  const handleConfirmDelete = () => {
-    if (!deletingScreen) return;
-    deleteScreen(deletingScreen.id);
-    showToast('info', 'Screen Deleted', `"${deletingScreen.name}" was removed.`);
-    setDeletingScreen(null);
+  const handleConfirmDelete = async () => {
+    if (!deletingScreen || isDeletingScreen) return;
+    setIsDeletingScreen(true);
+    try {
+      await deleteScreen(deletingScreen.id);
+      setDeletingScreen(null);
+    } catch {
+      // error toast shown by AppContext
+    } finally {
+      setIsDeletingScreen(false);
+    }
   };
 
   return (
@@ -153,31 +197,30 @@ export const ScreensPage: React.FC = () => {
               }`}
             >
               <Filter className="w-3.5 h-3.5" />
-              <span>Filter{statusFilter !== 'all' ? `: ${statusFilter}` : ''}</span>
+              <span>Filter{statusFilter !== 'all' ? `: ${SCREEN_STATUS_META[statusFilter].label}` : ''}</span>
             </button>
 
             {isFilterDropdownOpen && (
-              <div className="absolute right-0 mt-1.5 w-40 bg-white border border-gray-200 rounded-md shadow-md py-1 z-30 text-xs">
+              <div className="absolute right-0 mt-1.5 w-48 bg-white border border-gray-200 rounded-md shadow-md py-1 z-30 text-xs">
                 <button
                   onClick={() => { setStatusFilter('all'); setIsFilterDropdownOpen(false); }}
                   className={`w-full text-left px-3 py-1.5 hover:bg-gray-50 ${statusFilter === 'all' ? 'text-blue-600 font-semibold' : 'text-gray-700'}`}
                 >
                   All Statuses
                 </button>
-                <button
-                  onClick={() => { setStatusFilter('online'); setIsFilterDropdownOpen(false); }}
-                  className={`w-full text-left px-3 py-1.5 hover:bg-gray-50 flex items-center justify-between ${statusFilter === 'online' ? 'text-blue-600 font-semibold' : 'text-gray-700'}`}
-                >
-                  <span>Online Only</span>
-                  <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
-                </button>
-                <button
-                  onClick={() => { setStatusFilter('offline'); setIsFilterDropdownOpen(false); }}
-                  className={`w-full text-left px-3 py-1.5 hover:bg-gray-50 flex items-center justify-between ${statusFilter === 'offline' ? 'text-blue-600 font-semibold' : 'text-gray-700'}`}
-                >
-                  <span>Offline Only</span>
-                  <span className="w-2 h-2 rounded-full bg-gray-400"></span>
-                </button>
+                {(['pending_verification', 'verified', 'online', 'offline', 'revoked'] as ScreenStatus[]).map((st) => {
+                  const meta = SCREEN_STATUS_META[st];
+                  return (
+                    <button
+                      key={st}
+                      onClick={() => { setStatusFilter(st); setIsFilterDropdownOpen(false); }}
+                      className={`w-full text-left px-3 py-1.5 hover:bg-gray-50 flex items-center justify-between ${statusFilter === st ? 'text-blue-600 font-semibold' : 'text-gray-700'}`}
+                    >
+                      <span>{meta.label}</span>
+                      <span className={`w-2 h-2 rounded-full ${meta.dotClass.replace(' animate-pulse', '')}`}></span>
+                    </button>
+                  );
+                })}
               </div>
             )}
           </div>
@@ -233,8 +276,28 @@ export const ScreensPage: React.FC = () => {
         </div>
       </div>
 
+      {/* Backend Error Banner */}
+      {dataError && (
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 py-3 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-800">
+          <div className="flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+            <span>{dataError}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => void refreshAllData()}
+            className="inline-flex items-center gap-1.5 font-semibold text-rose-700 hover:text-rose-900 underline shrink-0"
+          >
+            <RefreshCw className="w-3.5 h-3.5" />
+            <span>Retry</span>
+          </button>
+        </div>
+      )}
+
       {/* Grid of Screen Cards */}
-      {filteredScreens.length === 0 ? (
+      {isLoadingData && screens.length === 0 ? (
+        <FlashAdsLoader variant="section" message="Loading screens..." />
+      ) : filteredScreens.length === 0 ? (
         <div className="text-center py-16 px-4 bg-white rounded-lg border border-dashed border-gray-300">
           <div className="w-12 h-12 rounded-full bg-blue-50 text-blue-600 flex items-center justify-center mx-auto mb-3">
             <Tv className="w-6 h-6" />
@@ -256,8 +319,6 @@ export const ScreensPage: React.FC = () => {
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
           {filteredScreens.map((screen) => {
-            const isOnline = screen.status === 'online';
-
             return (
               <div
                 key={screen.id}
@@ -265,24 +326,30 @@ export const ScreensPage: React.FC = () => {
                 className="group relative bg-white border border-gray-200 hover:border-gray-300 rounded-lg overflow-hidden shadow-xs hover:shadow-sm transition-all cursor-pointer flex flex-col"
               >
                 {/* Screen Preview Container */}
-                <div className="relative w-full aspect-video bg-gray-100 overflow-hidden border-b border-gray-100">
-                  <img
-                    src={screen.thumbnail}
-                    alt={screen.name}
-                    className="w-full h-full object-cover group-hover:scale-102 transition-transform duration-300"
-                    loading="lazy"
-                  />
+                <div className="relative w-full aspect-video bg-slate-900 overflow-hidden border-b border-gray-100">
+                  {screen.thumbnail ? (
+                    <img
+                      src={screen.thumbnail}
+                      alt={screen.name}
+                      className={`w-full h-full object-cover group-hover:scale-102 transition-transform duration-300 ${
+                        screen.status === 'revoked' ? 'grayscale opacity-75' : ''
+                      }`}
+                      loading="lazy"
+                    />
+                  ) : (
+                    <div className={`w-full h-full flex flex-col items-center justify-center bg-gradient-to-br from-slate-800 to-slate-950 text-slate-400 ${
+                      screen.status === 'revoked' ? 'opacity-50' : ''
+                    }`}>
+                      <Tv className="w-8 h-8 text-slate-500 mb-1.5" />
+                      <span className="text-[10px] font-mono text-slate-400">
+                        {screen.resolution || '1920 x 1080'}
+                      </span>
+                    </div>
+                  )}
 
                   {/* Top Status Badge */}
-                  <div className="absolute top-2.5 left-2.5 flex items-center gap-1.5 bg-white/95 backdrop-blur-xs px-2 py-0.5 rounded text-[11px] font-medium shadow-xs">
-                    <span
-                      className={`w-2 h-2 rounded-full ${
-                        isOnline ? 'bg-emerald-500 animate-pulse' : 'bg-gray-400'
-                      }`}
-                    />
-                    <span className={isOnline ? 'text-emerald-700 font-semibold' : 'text-gray-600'}>
-                      {isOnline ? 'Online' : 'Offline'}
-                    </span>
+                  <div className="absolute top-2.5 left-2.5">
+                    <ScreenStatusBadge status={screen.status} variant="overlay" />
                   </div>
 
                   {/* Orientation Indicator */}
@@ -386,7 +453,7 @@ export const ScreensPage: React.FC = () => {
       {/* Edit Screen Name Modal */}
       {editingScreen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs">
-          <div className="bg-white rounded-lg shadow-xl border border-gray-200 max-w-sm w-full p-5">
+          <div role="dialog" aria-modal="true" className="bg-white rounded-lg shadow-xl border border-gray-200 max-w-sm w-full p-5 max-h-[90vh] overflow-y-auto">
             <h3 className="text-sm font-semibold text-gray-900 mb-1">Edit Screen Name</h3>
             <p className="text-xs text-gray-500 mb-4">Update display identifier for this device.</p>
             <form onSubmit={handleSaveEdit} className="space-y-4">
@@ -394,23 +461,29 @@ export const ScreensPage: React.FC = () => {
                 type="text"
                 required
                 value={editNameValue}
-                onChange={(e) => setEditNameValue(e.target.value)}
-                className="w-full px-3 py-2 text-xs border border-gray-300 rounded-md focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500"
+                onChange={(e) => {
+                  setEditNameValue(e.target.value);
+                  setEditError(null);
+                }}
+                className="w-full px-3 py-2 text-xs border border-gray-300 rounded-md focus:outline-none focus:ring-1 focus:ring-[#F36B32] focus:border-[#F36B32]"
                 autoFocus
               />
+              {editError && <p className="text-xs text-[#DC2626] font-medium">{editError}</p>}
               <div className="flex justify-end gap-2">
                 <button
                   type="button"
+                  disabled={isSavingEdit}
                   onClick={() => setEditingScreen(null)}
-                  className="px-3 py-1.5 text-xs text-gray-600 hover:bg-gray-100 rounded-md"
+                  className="px-3 py-1.5 text-xs text-gray-600 hover:bg-gray-100 rounded-md disabled:opacity-60"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-3.5 py-1.5 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-md"
+                  disabled={isSavingEdit}
+                  className="px-3.5 py-1.5 text-xs font-semibold text-white bg-[#F36B32] hover:bg-[#d95a26] rounded-md disabled:opacity-60"
                 >
-                  Save Name
+                  {isSavingEdit ? 'Saving...' : 'Save Name'}
                 </button>
               </div>
             </form>
@@ -419,32 +492,36 @@ export const ScreensPage: React.FC = () => {
       )}
 
       {/* Delete Confirmation Modal */}
-      {deletingScreen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs">
-          <div className="bg-white rounded-lg shadow-xl border border-gray-200 max-w-sm w-full p-5">
-            <h3 className="text-sm font-semibold text-gray-900 mb-1">Delete Screen</h3>
-            <p className="text-xs text-gray-600 mb-4">
-              Are you sure you want to unpair and remove <strong>"{deletingScreen.name}"</strong>? This will stop playback on the player.
-            </p>
-            <div className="flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setDeletingScreen(null)}
-                className="px-3 py-1.5 text-xs text-gray-600 hover:bg-gray-100 rounded-md"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={handleConfirmDelete}
-                className="px-3.5 py-1.5 text-xs font-semibold text-white bg-red-600 hover:bg-red-700 rounded-md"
-              >
-                Delete Screen
-              </button>
-            </div>
-          </div>
+      <Modal
+        isOpen={Boolean(deletingScreen)}
+        onClose={() => setDeletingScreen(null)}
+        disableClose={isDeletingScreen}
+        title="Delete Screen?"
+        maxWidth="md"
+      >
+        <p className="text-sm text-[#222222] dark:text-gray-200 leading-relaxed mb-6">
+          Are you sure you want to delete this screen? Its device access will be revoked and its
+          screen assignment will be removed. This action cannot be undone.
+        </p>
+        <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-[#E5E7EB] dark:border-gray-700">
+          <button
+            type="button"
+            disabled={isDeletingScreen}
+            onClick={() => setDeletingScreen(null)}
+            className="px-4 py-2 text-xs font-medium text-[#222222] dark:text-gray-200 bg-white dark:bg-gray-800 border border-[#E5E7EB] dark:border-gray-600 hover:bg-gray-50 dark:hover:bg-gray-700 rounded-lg disabled:opacity-60"
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            disabled={isDeletingScreen}
+            onClick={() => void handleConfirmDelete()}
+            className="px-4 py-2 text-xs font-semibold text-white bg-[#DC2626] hover:bg-red-700 rounded-lg disabled:opacity-60"
+          >
+            {isDeletingScreen ? 'Deleting...' : 'Delete Screen'}
+          </button>
         </div>
-      )}
+      </Modal>
     </div>
   );
 };

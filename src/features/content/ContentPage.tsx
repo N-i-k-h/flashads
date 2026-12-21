@@ -10,27 +10,36 @@ import {
   Eye, 
   CheckSquare, 
   Square, 
-  X, 
   Film, 
   Image as ImageIcon, 
-  Check, 
-  Clock, 
   AlertCircle,
-  FileCheck,
-  Maximize2
+  Maximize2,
+  RefreshCw
 } from 'lucide-react';
-import { useApp } from '../../context/AppContext';
-import { MediaAsset, MediaType, ScreenOrientation } from '../../types';
+import { useApp } from '../../hooks/useApp';
+import { MediaAsset } from '../../types';
+import { extractApiError } from '../../services/api';
+import { Modal } from '../../components/ui/Modal';
+import { FlashAdsLoader } from '../../components/ui/FlashAdsLoader';
+import { formatDurationMMSS } from '../../utils/formatDuration';
 
 export const ContentPage: React.FC = () => {
-  const { 
-    mediaAssets, 
-    addMediaAsset, 
-    renameMediaAsset, 
-    deleteMediaAsset, 
-    deleteMediaAssets, 
-    showToast 
+  const {
+    mediaAssets,
+    contentPagination,
+    loadContentPage,
+    uploadMediaFile,
+    renameMediaAsset,
+    deleteMediaAsset,
+    deleteMediaAssets,
+    isLoadingData,
+    dataError,
+    refreshAllData,
   } = useApp();
+
+  const [isRenaming, setIsRenaming] = useState(false);
+  const [renameError, setRenameError] = useState<string | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
 
   // Search & Filters
   const [searchQuery, setSearchQuery] = useState('');
@@ -51,13 +60,43 @@ export const ContentPage: React.FC = () => {
   const [renamingAsset, setRenamingAsset] = useState<MediaAsset | null>(null);
   const [renameValue, setRenameValue] = useState('');
   const [deletingAsset, setDeletingAsset] = useState<MediaAsset | null>(null);
+  const [deleteConflictMessage, setDeleteConflictMessage] = useState<string | null>(null);
   const [isBulkDeleteModalOpen, setIsBulkDeleteModalOpen] = useState(false);
+  const [bulkDeleteConflictMessage, setBulkDeleteConflictMessage] = useState<string | null>(null);
 
   // Upload modal state
   const [dragOverUpload, setDragOverUpload] = useState(false);
   const [uploadProgress, setUploadProgress] = useState<number | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const uploadAbortRef = useRef<AbortController | null>(null);
+
+  const mapSortParam = (val: typeof sortBy): 'newest' | 'name-asc' | 'name-desc' | 'size-desc' =>
+    val === 'date-desc' ? 'newest' : val;
+
+  // Skip the initial default fetch when AppContext already loaded page 1 (prevents duplicate GET /content)
+  const skippedInitialFetchRef = useRef(false);
+  useEffect(() => {
+    if (
+      !skippedInitialFetchRef.current &&
+      searchQuery === '' &&
+      typeFilter === 'all' &&
+      sortBy === 'date-desc'
+    ) {
+      skippedInitialFetchRef.current = true;
+      return undefined;
+    }
+    skippedInitialFetchRef.current = true;
+    const timer = window.setTimeout(() => {
+      void loadContentPage({
+        page: 1,
+        q: searchQuery.trim() || undefined,
+        fileType: typeFilter,
+        sort: mapSortParam(sortBy),
+      });
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [searchQuery, typeFilter, sortBy, loadContentPage]);
 
   const filterRef = useRef<HTMLDivElement>(null);
   const sortRef = useRef<HTMLDivElement>(null);
@@ -80,21 +119,8 @@ export const ContentPage: React.FC = () => {
     return () => document.removeEventListener('mousedown', handleOutsideClick);
   }, []);
 
-  // Filter & Sort Assets
-  const filteredAssets = mediaAssets
-    .filter((asset) => {
-      if (typeFilter !== 'all' && asset.type !== typeFilter) return false;
-      if (searchQuery.trim()) {
-        return asset.filename.toLowerCase().includes(searchQuery.toLowerCase());
-      }
-      return true;
-    })
-    .sort((a, b) => {
-      if (sortBy === 'name-asc') return a.filename.localeCompare(b.filename);
-      if (sortBy === 'name-desc') return b.filename.localeCompare(a.filename);
-      if (sortBy === 'size-desc') return (b.sizeBytes || 0) - (a.sizeBytes || 0);
-      return b.id.localeCompare(a.id); // date-desc fallback
-    });
+  // Server-authoritative filtered & sorted page
+  const filteredAssets = mediaAssets;
 
   // Bulk Selection Handlers
   const handleToggleSelect = (id: string, e: React.MouseEvent) => {
@@ -112,89 +138,115 @@ export const ContentPage: React.FC = () => {
     }
   };
 
-  const handleBulkDelete = () => {
-    deleteMediaAssets(selectedIds);
-    showToast('info', 'Items Deleted', `${selectedIds.length} media assets were removed.`);
-    setSelectedIds([]);
-    setIsBulkDeleteModalOpen(false);
+  const handleBulkDelete = async (force = false) => {
+    if (isDeleting || selectedIds.length === 0) return;
+    setIsDeleting(true);
+    try {
+      const result = await deleteMediaAssets(selectedIds, force);
+      setSelectedIds((prev) => prev.filter((id) => !result.deletedIds.includes(id)));
+      if (result.conflictMessage) {
+        setBulkDeleteConflictMessage(result.conflictMessage);
+      } else {
+        setBulkDeleteConflictMessage(null);
+        setIsBulkDeleteModalOpen(false);
+      }
+    } finally {
+      setIsDeleting(false);
+    }
   };
 
-  // Upload Logic with real preview conversion
-  const handleFiles = (files: FileList | null) => {
-    if (!files || files.length === 0) return;
+  // Real Backend Upload
+  const handleFiles = async (files: FileList | null) => {
+    if (!files || files.length === 0 || uploadProgress !== null) return;
     const file = files[0];
 
-    // Supported formats
     const isImage = file.type.startsWith('image/');
     const isVideo = file.type.startsWith('video/');
 
     if (!isImage && !isVideo) {
-      setUploadError('Unsupported format. Please upload an image (PNG, JPG, WebP) or video (MP4, WebM).');
+      setUploadError('Unsupported format. Please upload an image (PNG, JPG, WebP, GIF) or video (MP4, WebM, MOV).');
+      if (fileInputRef.current) fileInputRef.current.value = '';
       return;
     }
 
+    if (file.size > 100 * 1024 * 1024) {
+      setUploadError('File exceeds the 100 MB maximum upload size.');
+      if (fileInputRef.current) fileInputRef.current.value = '';
+      return;
+    }
+
+    const controller = new AbortController();
+    uploadAbortRef.current = controller;
     setUploadError(null);
-    setUploadProgress(10);
+    setUploadProgress(5);
 
-    // Simulate progress while reading file
-    const reader = new FileReader();
-    reader.onload = (e) => {
-      const resultDataUrl = e.target?.result as string;
-      setUploadProgress(70);
-
-      setTimeout(() => {
-        setUploadProgress(100);
-
-        setTimeout(() => {
-          addMediaAsset({
-            filename: file.name,
-            title: file.name.replace(/\.[^/.]+$/, ''),
-            type: isImage ? 'image' : 'video',
-            url: resultDataUrl,
-            thumbnailUrl: resultDataUrl,
-            orientation: 'landscape',
-            durationSeconds: isVideo ? 15 : 10,
-            sizeBytes: file.size,
-            resolution: '1920 x 1080',
-          });
-
-          showToast('success', 'File Uploaded', `"${file.name}" has been added to your content library.`);
-          setUploadProgress(null);
-          setIsUploadModalOpen(false);
-        }, 300);
-      }, 350);
-    };
-
-    reader.onerror = () => {
-      setUploadError('Failed to read file.');
+    try {
+      await uploadMediaFile(
+        file,
+        {
+          orientation: 'landscape',
+          // Omit duration for videos so backend extracts actual video container duration
+          ...(isImage ? { duration: 10 } : {}),
+        },
+        (percent) => setUploadProgress(percent),
+        controller.signal
+      );
       setUploadProgress(null);
-    };
-
-    reader.readAsDataURL(file);
+      setIsUploadModalOpen(false);
+    } catch (error) {
+      setUploadError(error instanceof Error ? error.message : 'Upload failed.');
+      setUploadProgress(null);
+    } finally {
+      uploadAbortRef.current = null;
+      if (fileInputRef.current) fileInputRef.current.value = '';
+    }
   };
 
   // Rename Handler
-  const handleSaveRename = (e: React.FormEvent) => {
+  const handleSaveRename = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!renamingAsset || !renameValue.trim()) return;
-
-    renameMediaAsset(renamingAsset.id, renameValue.trim());
-    showToast('success', 'File Renamed', `Renamed to "${renameValue.trim()}".`);
-    setRenamingAsset(null);
+    if (!renamingAsset || isRenaming) return;
+    const trimmed = renameValue.trim();
+    if (!trimmed) {
+      setRenameError('File name cannot be empty.');
+      return;
+    }
+    setIsRenaming(true);
+    setRenameError(null);
+    try {
+      await renameMediaAsset(renamingAsset.id, trimmed);
+      setRenamingAsset(null);
+    } catch (error) {
+      setRenameError(extractApiError(error, 'Failed to rename file.').message);
+    } finally {
+      setIsRenaming(false);
+    }
   };
 
   // Single Delete Handler
-  const handleConfirmSingleDelete = () => {
-    if (!deletingAsset) return;
-    deleteMediaAsset(deletingAsset.id);
-    showToast('info', 'Media Deleted', `"${deletingAsset.filename}" has been deleted.`);
-    setDeletingAsset(null);
+  const handleConfirmSingleDelete = async (force = false) => {
+    if (!deletingAsset || isDeleting) return;
+    setIsDeleting(true);
+    try {
+      await deleteMediaAsset(deletingAsset.id, force);
+      setSelectedIds((prev) => prev.filter((id) => id !== deletingAsset.id));
+      setDeleteConflictMessage(null);
+      setDeletingAsset(null);
+    } catch (error) {
+      const parsed = extractApiError(error, 'Failed to delete media.');
+      if (parsed.code === 'CONTENT_IN_USE') {
+        setDeleteConflictMessage(parsed.message);
+      }
+    } finally {
+      setIsDeleting(false);
+    }
   };
 
   const formatFileSize = (bytes: number) => {
-    if (!bytes) return '1.2 MB';
+    if (!bytes || bytes <= 0) return 'Unknown size';
     if (bytes >= 1048576) return `${(bytes / 1048576).toFixed(1)} MB`;
-    return `${(bytes / 1024).toFixed(0)} KB`;
+    if (bytes >= 1024) return `${(bytes / 1024).toFixed(0)} KB`;
+    return `${bytes} B`;
   };
 
   return (
@@ -327,7 +379,10 @@ export const ContentPage: React.FC = () => {
 
           <div className="flex items-center gap-2">
             <button
-              onClick={() => setIsBulkDeleteModalOpen(true)}
+              onClick={() => {
+                setBulkDeleteConflictMessage(null);
+                setIsBulkDeleteModalOpen(true);
+              }}
               className="inline-flex items-center gap-1.5 px-3 py-1 bg-red-600 hover:bg-red-700 text-white rounded font-medium transition-colors"
             >
               <Trash2 className="w-3.5 h-3.5" />
@@ -337,8 +392,28 @@ export const ContentPage: React.FC = () => {
         </div>
       )}
 
+      {/* Backend Error Banner */}
+      {dataError && (
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 py-3 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-800">
+          <div className="flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+            <span>{dataError}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => void refreshAllData()}
+            className="inline-flex items-center gap-1.5 font-semibold text-rose-700 hover:text-rose-900 underline shrink-0"
+          >
+            <RefreshCw className="w-3.5 h-3.5" />
+            <span>Retry</span>
+          </button>
+        </div>
+      )}
+
       {/* Media Cards Grid */}
-      {filteredAssets.length === 0 ? (
+      {isLoadingData && mediaAssets.length === 0 ? (
+        <FlashAdsLoader variant="section" message="Loading media library..." />
+      ) : filteredAssets.length === 0 ? (
         <div className="text-center py-16 px-4 bg-white rounded-lg border border-dashed border-gray-300">
           <div className="w-12 h-12 rounded-full bg-blue-50 text-blue-600 flex items-center justify-center mx-auto mb-3">
             <Upload className="w-6 h-6" />
@@ -388,13 +463,20 @@ export const ContentPage: React.FC = () => {
                   }`}
                 >
                   {/* Thumbnail area */}
-                  <div className="relative w-full aspect-video bg-gray-100 overflow-hidden border-b border-gray-100">
-                    <img
-                      src={asset.thumbnailUrl}
-                      alt={asset.filename}
-                      className="w-full h-full object-cover group-hover:scale-102 transition-transform duration-300"
-                      loading="lazy"
-                    />
+                  <div className="relative w-full aspect-video bg-slate-900 overflow-hidden border-b border-gray-100 flex items-center justify-center">
+                    {asset.thumbnailUrl ? (
+                      <img
+                        src={asset.thumbnailUrl}
+                        alt={asset.filename}
+                        className="w-full h-full object-cover group-hover:scale-102 transition-transform duration-300"
+                        loading="lazy"
+                      />
+                    ) : (
+                      <div className="w-full h-full flex flex-col items-center justify-center bg-gradient-to-br from-slate-800 to-slate-950 text-slate-400">
+                        <Film className="w-8 h-8 text-amber-400 mb-1" />
+                        <span className="text-[10px] font-medium text-slate-400 uppercase">Video Asset</span>
+                      </div>
+                    )}
 
                     {/* Checkbox button top-left */}
                     <button
@@ -414,7 +496,11 @@ export const ContentPage: React.FC = () => {
                       {asset.type === 'video' ? (
                         <>
                           <Film className="w-3 h-3 text-amber-400" />
-                          <span>{asset.durationSeconds || 15}s</span>
+                          <span>
+                            {asset.durationSeconds && asset.durationSeconds > 0
+                              ? formatDurationMMSS(asset.durationSeconds)
+                              : 'Auto'}
+                          </span>
                         </>
                       ) : (
                         <>
@@ -485,6 +571,7 @@ export const ContentPage: React.FC = () => {
                             <button
                               onClick={() => {
                                 setActiveMenuId(null);
+                                setDeleteConflictMessage(null);
                                 setDeletingAsset(asset);
                               }}
                               className="w-full text-left px-3 py-1.5 text-red-600 hover:bg-red-50 flex items-center gap-2"
@@ -507,233 +594,301 @@ export const ContentPage: React.FC = () => {
               );
             })}
           </div>
+
+          {contentPagination.totalPages > 1 && (
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-4 border-t border-gray-200 text-xs text-gray-600">
+              <span>
+                Page {contentPagination.page} of {contentPagination.totalPages} ({contentPagination.total} total items)
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={contentPagination.page <= 1}
+                  onClick={() =>
+                    void loadContentPage({
+                      page: contentPagination.page - 1,
+                      q: searchQuery.trim() || undefined,
+                      fileType: typeFilter,
+                      sort: mapSortParam(sortBy),
+                    })
+                  }
+                  className="px-3 py-1.5 rounded-lg border border-gray-200 bg-white font-medium hover:bg-gray-50 disabled:opacity-50"
+                >
+                  Previous
+                </button>
+                <button
+                  type="button"
+                  disabled={contentPagination.page >= contentPagination.totalPages}
+                  onClick={() =>
+                    void loadContentPage({
+                      page: contentPagination.page + 1,
+                      q: searchQuery.trim() || undefined,
+                      fileType: typeFilter,
+                      sort: mapSortParam(sortBy),
+                    })
+                  }
+                  className="px-3 py-1.5 rounded-lg border border-gray-200 bg-white font-medium hover:bg-gray-50 disabled:opacity-50"
+                >
+                  Next
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       )}
 
       {/* Upload Modal (Drag-and-Drop & File Picker) */}
-      {isUploadModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs">
-          <div className="bg-white rounded-lg shadow-xl border border-gray-200 max-w-md w-full p-6">
-            <div className="flex items-center justify-between pb-3 border-b border-gray-100 mb-4">
-              <h3 className="text-sm font-bold text-gray-900">Upload Media Content</h3>
-              <button
-                onClick={() => {
-                  setIsUploadModalOpen(false);
-                  setUploadError(null);
-                  setUploadProgress(null);
-                }}
-                className="text-gray-400 hover:text-gray-600"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
+      <Modal
+        isOpen={isUploadModalOpen}
+        onClose={() => {
+          uploadAbortRef.current?.abort();
+          uploadAbortRef.current = null;
+          setIsUploadModalOpen(false);
+          setUploadError(null);
+          setUploadProgress(null);
+        }}
+        title="Upload Media Content"
+        maxWidth="md"
+      >
+        <div>
+          {/* Drop area */}
+          <div
+            onDragOver={(e) => {
+              e.preventDefault();
+              setDragOverUpload(true);
+            }}
+            onDragLeave={() => setDragOverUpload(false)}
+            onDrop={(e) => {
+              e.preventDefault();
+              setDragOverUpload(false);
+              void handleFiles(e.dataTransfer.files);
+            }}
+            onClick={() => fileInputRef.current?.click()}
+            className={`border-2 border-dashed rounded-lg p-8 text-center cursor-pointer transition-colors ${
+              dragOverUpload
+                ? 'border-blue-500 bg-blue-50/50'
+                : 'border-gray-300 hover:border-gray-400 bg-gray-50/50'
+            }`}
+          >
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/png,image/jpeg,image/webp,image/gif,video/mp4,video/webm,video/quicktime"
+              className="hidden"
+              onChange={(e) => void handleFiles(e.target.files)}
+            />
+            <Upload className="w-8 h-8 text-gray-400 mx-auto mb-2" />
+            <p className="text-xs font-semibold text-gray-800">
+              Click to browse or drop your files here
+            </p>
+            <p className="text-[11px] text-gray-500 mt-1">
+              Supports PNG, JPG, GIF, WebP, MP4, WebM, and MOV (up to 100MB)
+            </p>
+          </div>
 
-            {/* Drop area */}
-            <div
-              onDragOver={(e) => {
-                e.preventDefault();
-                setDragOverUpload(true);
-              }}
-              onDragLeave={() => setDragOverUpload(false)}
-              onDrop={(e) => {
-                e.preventDefault();
-                setDragOverUpload(false);
-                handleFiles(e.dataTransfer.files);
-              }}
-              onClick={() => fileInputRef.current?.click()}
-              className={`border-2 border-dashed rounded-lg p-8 text-center cursor-pointer transition-colors ${
-                dragOverUpload
-                  ? 'border-blue-500 bg-blue-50/50'
-                  : 'border-gray-300 hover:border-gray-400 bg-gray-50/50'
-              }`}
-            >
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept="image/*,video/*"
-                className="hidden"
-                onChange={(e) => handleFiles(e.target.files)}
+          {/* Upload progress indicator */}
+          {uploadProgress !== null && (
+            <div className="mt-4">
+              <FlashAdsLoader
+                variant="upload"
+                message="Uploading media..."
+                progress={uploadProgress}
               />
-              <Upload className="w-8 h-8 text-gray-400 mx-auto mb-2" />
-              <p className="text-xs font-semibold text-gray-800">
-                Click to browse or drop your files here
-              </p>
-              <p className="text-[11px] text-gray-500 mt-1">
-                Supports PNG, JPG, GIF, WebP, MP4, and WebM (up to 100MB)
-              </p>
             </div>
+          )}
 
-            {/* Upload progress indicator */}
-            {uploadProgress !== null && (
-              <div className="mt-4 space-y-1.5">
-                <div className="flex justify-between text-xs text-gray-600 font-medium">
-                  <span>Uploading file...</span>
-                  <span>{uploadProgress}%</span>
-                </div>
-                <div className="w-full bg-gray-200 rounded-full h-1.5 overflow-hidden">
-                  <div
-                    className="bg-blue-600 h-1.5 transition-all duration-200"
-                    style={{ width: `${uploadProgress}%` }}
-                  />
-                </div>
-              </div>
-            )}
-
-            {/* Validation error */}
-            {uploadError && (
-              <div className="flex items-center gap-2 mt-3 text-xs text-red-600 bg-red-50 p-2.5 rounded border border-red-200">
-                <AlertCircle className="w-4 h-4 shrink-0" />
-                <span>{uploadError}</span>
-              </div>
-            )}
-
-            <div className="flex justify-end gap-2 pt-4 mt-2 border-t border-gray-100">
-              <button
-                type="button"
-                onClick={() => {
-                  setIsUploadModalOpen(false);
-                  setUploadError(null);
-                  setUploadProgress(null);
-                }}
-                className="px-3.5 py-1.5 text-xs text-gray-600 hover:bg-gray-100 rounded"
-              >
-                Cancel
-              </button>
+          {/* Validation error */}
+          {uploadError && (
+            <div className="flex items-center gap-2 mt-3 text-xs text-red-600 bg-red-50 p-2.5 rounded border border-red-200">
+              <AlertCircle className="w-4 h-4 shrink-0" />
+              <span>{uploadError}</span>
             </div>
+          )}
+
+          <div className="flex justify-end gap-2 pt-4 mt-2 border-t border-gray-100">
+            <button
+              type="button"
+              onClick={() => {
+                uploadAbortRef.current?.abort();
+                uploadAbortRef.current = null;
+                setIsUploadModalOpen(false);
+                setUploadError(null);
+                setUploadProgress(null);
+              }}
+              className="px-3.5 py-1.5 text-xs text-gray-600 hover:bg-gray-100 rounded"
+            >
+              Cancel
+            </button>
           </div>
         </div>
-      )}
+      </Modal>
 
       {/* Media Fullscreen Preview Modal */}
-      {previewAsset && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
-          <div className="bg-black text-white rounded-lg overflow-hidden max-w-4xl w-full flex flex-col border border-gray-800 shadow-2xl">
-            <div className="flex items-center justify-between px-4 py-3 bg-gray-900 border-b border-gray-800">
-              <div className="min-w-0">
-                <h3 className="text-xs font-semibold text-gray-200 truncate">{previewAsset.filename}</h3>
-                <p className="text-[11px] text-gray-400">
-                  {previewAsset.type.toUpperCase()} • {previewAsset.resolution || '1920 x 1080'} • {previewAsset.uploadDate}
-                </p>
-              </div>
-              <button
-                onClick={() => setPreviewAsset(null)}
-                className="text-gray-400 hover:text-white p-1"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <div className="relative w-full aspect-video bg-black flex items-center justify-center overflow-hidden">
-              {previewAsset.type === 'video' ? (
-                <video
-                  src={previewAsset.url}
-                  controls
-                  autoPlay
-                  playsInline
-                  className="w-full h-full object-contain"
-                />
-              ) : (
-                <img
-                  src={previewAsset.url}
-                  alt={previewAsset.filename}
-                  className="w-full h-full object-contain"
-                />
-              )}
-            </div>
+      <Modal
+        isOpen={Boolean(previewAsset)}
+        onClose={() => setPreviewAsset(null)}
+        title={previewAsset?.filename || 'Media Preview'}
+        description={
+          previewAsset
+            ? `${previewAsset.type.toUpperCase()} • ${previewAsset.resolution || '1920 x 1080'} • ${previewAsset.uploadDate}`
+            : undefined
+        }
+        maxWidth="4xl"
+      >
+        {previewAsset && (
+          <div className="relative w-full aspect-video bg-black rounded-lg flex items-center justify-center overflow-hidden">
+            {previewAsset.type === 'video' ? (
+              <video
+                src={previewAsset.url}
+                controls
+                autoPlay
+                playsInline
+                className="w-full h-full object-contain"
+              />
+            ) : (
+              <img
+                src={previewAsset.url}
+                alt={previewAsset.filename}
+                className="w-full h-full object-contain"
+              />
+            )}
           </div>
-        </div>
-      )}
+        )}
+      </Modal>
 
       {/* Rename File Modal */}
-      {renamingAsset && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs">
-          <div className="bg-white rounded-lg shadow-xl border border-gray-200 max-w-sm w-full p-5">
-            <h3 className="text-sm font-semibold text-gray-900 mb-1">Rename Media File</h3>
-            <p className="text-xs text-gray-500 mb-4">Enter a new filename for this asset.</p>
-            <form onSubmit={handleSaveRename} className="space-y-4">
-              <input
-                type="text"
-                required
-                value={renameValue}
-                onChange={(e) => setRenameValue(e.target.value)}
-                className="w-full px-3 py-2 text-xs border border-gray-300 rounded-md focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500"
-                autoFocus
-              />
-              <div className="flex justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => setRenamingAsset(null)}
-                  className="px-3 py-1.5 text-xs text-gray-600 hover:bg-gray-100 rounded-md"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="px-3.5 py-1.5 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-md"
-                >
-                  Save Name
-                </button>
-              </div>
-            </form>
+      <Modal
+        isOpen={Boolean(renamingAsset)}
+        onClose={() => {
+          setRenamingAsset(null);
+          setRenameError(null);
+        }}
+        disableClose={isRenaming}
+        title="Rename Media File"
+        description="Enter a new filename for this asset."
+        maxWidth="sm"
+      >
+        <form onSubmit={handleSaveRename} className="space-y-4">
+          <input
+            type="text"
+            required
+            value={renameValue}
+            onChange={(e) => {
+              setRenameValue(e.target.value);
+              setRenameError(null);
+            }}
+            className="w-full px-3 py-2 text-xs border border-gray-300 rounded-md focus:outline-none focus:ring-1 focus:ring-[#F36B32] focus:border-[#F36B32]"
+            autoFocus
+          />
+          {renameError && <p className="text-xs text-[#DC2626] font-medium">{renameError}</p>}
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              disabled={isRenaming}
+              onClick={() => {
+                setRenamingAsset(null);
+                setRenameError(null);
+              }}
+              className="px-3 py-1.5 text-xs text-gray-600 hover:bg-gray-100 rounded-md disabled:opacity-60"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={isRenaming}
+              className="px-3.5 py-1.5 text-xs font-semibold text-white bg-[#F36B32] hover:bg-[#d95a26] rounded-md disabled:opacity-60"
+            >
+              {isRenaming ? 'Saving...' : 'Save Name'}
+            </button>
           </div>
-        </div>
-      )}
+        </form>
+      </Modal>
 
       {/* Delete Single Item Modal */}
-      {deletingAsset && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs">
-          <div className="bg-white rounded-lg shadow-xl border border-gray-200 max-w-sm w-full p-5">
-            <h3 className="text-sm font-semibold text-gray-900 mb-1">Delete Media File</h3>
-            <p className="text-xs text-gray-600 mb-4">
-              Are you sure you want to delete <strong>"{deletingAsset.filename}"</strong>?
-            </p>
-            <div className="flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setDeletingAsset(null)}
-                className="px-3 py-1.5 text-xs text-gray-600 hover:bg-gray-100 rounded-md"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={handleConfirmSingleDelete}
-                className="px-3.5 py-1.5 text-xs font-semibold text-white bg-red-600 hover:bg-red-700 rounded-md"
-              >
-                Delete File
-              </button>
-            </div>
-          </div>
+      <Modal
+        isOpen={Boolean(deletingAsset)}
+        onClose={() => {
+          setDeleteConflictMessage(null);
+          setDeletingAsset(null);
+        }}
+        disableClose={isDeleting}
+        title="Delete Media File"
+        maxWidth="sm"
+      >
+        <p className="text-xs text-gray-600 mb-4">
+          {deleteConflictMessage ? (
+            <span className="text-amber-800">{deleteConflictMessage}</span>
+          ) : (
+            <>
+              Are you sure you want to delete <strong>"{deletingAsset?.filename}"</strong>?
+            </>
+          )}
+        </p>
+        <div className="flex justify-end gap-2">
+          <button
+            type="button"
+            disabled={isDeleting}
+            onClick={() => {
+              setDeleteConflictMessage(null);
+              setDeletingAsset(null);
+            }}
+            className="px-3 py-1.5 text-xs text-gray-600 hover:bg-gray-100 rounded-md disabled:opacity-50"
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            disabled={isDeleting}
+            onClick={() => void handleConfirmSingleDelete(Boolean(deleteConflictMessage))}
+            className="px-3.5 py-1.5 text-xs font-semibold text-white bg-red-600 hover:bg-red-700 rounded-md disabled:opacity-50"
+          >
+            {isDeleting ? 'Deleting...' : deleteConflictMessage ? 'Detach & Delete' : 'Delete File'}
+          </button>
         </div>
-      )}
+      </Modal>
 
       {/* Bulk Delete Modal */}
-      {isBulkDeleteModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs">
-          <div className="bg-white rounded-lg shadow-xl border border-gray-200 max-w-sm w-full p-5">
-            <h3 className="text-sm font-semibold text-gray-900 mb-1">Delete Selected Files</h3>
-            <p className="text-xs text-gray-600 mb-4">
+      <Modal
+        isOpen={isBulkDeleteModalOpen}
+        onClose={() => {
+          setBulkDeleteConflictMessage(null);
+          setIsBulkDeleteModalOpen(false);
+        }}
+        disableClose={isDeleting}
+        title="Delete Selected Files"
+        maxWidth="sm"
+      >
+        <p className="text-xs text-gray-600 mb-4">
+          {bulkDeleteConflictMessage ? (
+            <span className="text-amber-800">{bulkDeleteConflictMessage}</span>
+          ) : (
+            <>
               Are you sure you want to delete <strong>{selectedIds.length}</strong> selected media files? This action cannot be undone.
-            </p>
-            <div className="flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setIsBulkDeleteModalOpen(false)}
-                className="px-3 py-1.5 text-xs text-gray-600 hover:bg-gray-100 rounded-md"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={handleBulkDelete}
-                className="px-3.5 py-1.5 text-xs font-semibold text-white bg-red-600 hover:bg-red-700 rounded-md"
-              >
-                Delete {selectedIds.length} Files
-              </button>
-            </div>
-          </div>
+            </>
+          )}
+        </p>
+        <div className="flex justify-end gap-2">
+          <button
+            type="button"
+            disabled={isDeleting}
+            onClick={() => {
+              setBulkDeleteConflictMessage(null);
+              setIsBulkDeleteModalOpen(false);
+            }}
+            className="px-3 py-1.5 text-xs text-gray-600 hover:bg-gray-100 rounded-md disabled:opacity-50"
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            disabled={isDeleting}
+            onClick={() => void handleBulkDelete(Boolean(bulkDeleteConflictMessage))}
+            className="px-3.5 py-1.5 text-xs font-semibold text-white bg-red-600 hover:bg-red-700 rounded-md disabled:opacity-50"
+          >
+            {isDeleting ? 'Deleting...' : bulkDeleteConflictMessage ? 'Detach & Delete All' : `Delete ${selectedIds.length} Files`}
+          </button>
         </div>
-      )}
+      </Modal>
     </div>
   );
 };

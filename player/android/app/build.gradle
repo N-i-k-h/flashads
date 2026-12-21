@@ -1,0 +1,193 @@
+apply plugin: "com.android.application"
+apply plugin: "org.jetbrains.kotlin.android"
+apply plugin: "com.facebook.react"
+
+/**
+ * This is the configuration block to customize your React Native Android app.
+ * By default you don't need to apply any configuration, just uncomment the lines you need.
+ */
+react {
+    /* Folders */
+    //   The root of your project, i.e. where "package.json" lives. Default is '../..'
+    // root = file("../../")
+    //   The folder where the react-native NPM package is. Default is ../../node_modules/react-native
+    // reactNativeDir = file("../../node_modules/react-native")
+    //   The folder where the react-native Codegen package is. Default is ../../node_modules/@react-native/codegen
+    // codegenDir = file("../../node_modules/@react-native/codegen")
+    //   The cli.js file which is the React Native CLI entrypoint. Default is ../../node_modules/react-native/cli.js
+    // cliFile = file("../../node_modules/react-native/cli.js")
+
+    /* Variants */
+    //   The list of variants to that are debuggable. For those we're going to
+    //   skip the bundling of the JS bundle and the assets. By default is just 'debug'.
+    //   If you add flavors like lite, prod, etc. you'll have to list your debuggableVariants.
+    // Bundle JS inside debug builds so Android Studio's ▶ Run button works standalone in 1 click
+    debuggableVariants = []
+
+    /* Bundling */
+    //   A list containing the node command and its flags. Default is just 'node'.
+    // nodeExecutableAndArgs = ["node"]
+    //
+    //   The command to run when bundling. By default is 'bundle'
+    // bundleCommand = "ram-bundle"
+    //
+    //   The path to the CLI configuration file. Default is empty.
+    // bundleConfig = file(../rn-cli.config.js)
+    //
+    //   The name of the generated asset file containing your JS bundle
+    // bundleAssetName = "MyApplication.android.bundle"
+    //
+    //   The entry file for bundle generation. Default is 'index.android.js' or 'index.js'
+    // entryFile = file("../js/MyApplication.android.js")
+    //
+    //   A list of extra flags to pass to the 'bundle' commands.
+    //   See https://github.com/react-native-community/cli/blob/main/docs/commands.md#bundle
+    // extraPackagerArgs = []
+
+    /* Hermes Commands */
+    //   The hermes compiler command to run. By default it is 'hermesc'
+    // hermesCommand = "$rootDir/my-custom-hermesc/bin/hermesc"
+    //
+    //   The list of flags to pass to the Hermes compiler. By default is "-O", "-output-source-map"
+    // hermesFlags = ["-O", "-output-source-map"]
+
+    /* Autolinking */
+    autolinkLibrariesWithApp()
+}
+
+/**
+ * Set this to true to Run Proguard on Release builds to minify the Java bytecode.
+ */
+def enableProguardInReleaseBuilds = true
+
+def keystorePropertiesFile = rootProject.file("keystore.properties")
+def keystoreProperties = new Properties()
+if (keystorePropertiesFile.exists()) {
+    keystorePropertiesFile.withInputStream { keystoreProperties.load(it) }
+}
+
+def releaseStoreFile = System.getenv("FLASHADS_RELEASE_STORE_FILE") ?: keystoreProperties.getProperty("storeFile")
+def releaseStorePassword = System.getenv("FLASHADS_RELEASE_STORE_PASSWORD") ?: keystoreProperties.getProperty("storePassword")
+def releaseKeyAlias = System.getenv("FLASHADS_RELEASE_KEY_ALIAS") ?: keystoreProperties.getProperty("keyAlias")
+def releaseKeyPassword = System.getenv("FLASHADS_RELEASE_KEY_PASSWORD") ?: keystoreProperties.getProperty("keyPassword")
+def hasReleaseSigning = releaseStoreFile && releaseStorePassword && releaseKeyAlias && releaseKeyPassword
+
+def releaseApiUrl = (System.getenv("FLASHADS_PROD_API_URL") ?: project.findProperty("FLASHADS_PROD_API_URL") ?: "").toString().trim()
+def escapedReleaseApiUrl = releaseApiUrl.replace("\\", "\\\\").replace("\"", "\\\"")
+
+/**
+ * The preferred build flavor of JavaScriptCore (JSC)
+ *
+ * For example, to use the international variant, you can use:
+ * `def jscFlavor = io.github.react-native-community:jsc-android-intl:2026004.+`
+ *
+ * The international variant includes ICU i18n library and necessary data
+ * allowing to use e.g. `Date.toLocaleString` and `String.localeCompare` that
+ * give correct results when using with locales other than en-US. Note that
+ * this variant is about 6MiB larger per architecture than default.
+ */
+def jscFlavor = 'io.github.react-native-community:jsc-android:2026004.+'
+
+android {
+    ndkVersion rootProject.ext.ndkVersion
+    buildToolsVersion rootProject.ext.buildToolsVersion
+    compileSdk rootProject.ext.compileSdkVersion
+
+    namespace "com.flashads.player"
+    defaultConfig {
+        applicationId "com.flashads.player"
+        minSdkVersion rootProject.ext.minSdkVersion
+        targetSdkVersion rootProject.ext.targetSdkVersion
+        versionCode 1
+        versionName "1.0"
+    }
+    signingConfigs {
+        debug {
+            storeFile file('debug.keystore')
+            storePassword 'android'
+            keyAlias 'androiddebugkey'
+            keyPassword 'android'
+        }
+        if (hasReleaseSigning) {
+            release {
+                storeFile file(releaseStoreFile)
+                storePassword releaseStorePassword
+                keyAlias releaseKeyAlias
+                keyPassword releaseKeyPassword
+            }
+        }
+    }
+    buildTypes {
+        debug {
+            signingConfig signingConfigs.debug
+            buildConfigField "String", "FLASHADS_API_URL", "\"http://10.0.2.2:5000/api/v1\""
+        }
+        release {
+            debuggable false
+            if (hasReleaseSigning) {
+                signingConfig signingConfigs.release
+            }
+            minifyEnabled enableProguardInReleaseBuilds
+            shrinkResources enableProguardInReleaseBuilds
+            proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"
+            buildConfigField "String", "FLASHADS_API_URL", "\"${escapedReleaseApiUrl}\""
+        }
+    }
+}
+
+gradle.taskGraph.whenReady { graph ->
+    def isReleaseTask = graph.allTasks.any { task ->
+        task.path.startsWith(":app:") && (task.name.contains("Release") || task.name.contains("release"))
+    }
+    if (isReleaseTask) {
+        if (!hasReleaseSigning) {
+            throw new GradleException(
+                "Release signing is not configured. Provide player/android/keystore.properties or FLASHADS_RELEASE_* environment variables. Debug signing is disabled for release builds."
+            )
+        }
+        def resolvedStoreFile = file(releaseStoreFile)
+        if (!resolvedStoreFile.exists() || !resolvedStoreFile.isFile()) {
+            throw new GradleException(
+                "Release keystore file not found at: ${resolvedStoreFile.absolutePath}"
+            )
+        }
+        if (!releaseApiUrl) {
+            throw new GradleException(
+                "Release builds require an explicit HTTPS FLASHADS_PROD_API_URL (e.g., https://api.your-real-domain.com/api/v1)."
+            )
+        }
+        URI parsedUri
+        try {
+            parsedUri = new URI(releaseApiUrl)
+        } catch (Exception e) {
+            throw new GradleException("Invalid FLASHADS_PROD_API_URL syntax: ${releaseApiUrl}")
+        }
+        def host = parsedUri.host?.toLowerCase() ?: ""
+        if (parsedUri.scheme?.toLowerCase() != "https" || !host) {
+            throw new GradleException(
+                "Release builds require an HTTPS FLASHADS_PROD_API_URL with a valid host: ${releaseApiUrl}"
+            )
+        }
+        if (host == "localhost" || host == "127.0.0.1" || host == "10.0.2.2" || host == "0.0.0.0" || host == "::1") {
+            throw new GradleException(
+                "Release FLASHADS_PROD_API_URL cannot target localhost or loopback: ${host}"
+            )
+        }
+        if (host =~ /(^|\.)(yourdomain\.com|example\.com|example\.org|example\.net)$/) {
+            throw new GradleException(
+                "Release FLASHADS_PROD_API_URL cannot use a placeholder domain: ${host}"
+            )
+        }
+    }
+}
+
+dependencies {
+    // The version of react-native is set by the React Native Gradle Plugin
+    implementation("com.facebook.react:react-android")
+
+    if (hermesEnabled.toBoolean()) {
+        implementation("com.facebook.react:hermes-android")
+    } else {
+        implementation jscFlavor
+    }
+}

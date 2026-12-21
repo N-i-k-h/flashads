@@ -1,94 +1,87 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { User } from '../types';
-import { initialUsers } from '../data/mockData';
-
-interface AuthContextType {
-  currentUser: User | null;
-  isAuthenticated: boolean;
-  login: (email: string, password?: string) => boolean;
-  logout: () => void;
-  register: (name: string, email: string) => boolean;
-}
-
-const AuthContext = createContext<AuthContextType | undefined>(undefined);
-
-const AUTH_STORAGE_KEY = 'flashads_current_user_v1';
+import { UNAUTHORIZED_EVENT, extractApiError } from '../services/api';
+import {
+  getCurrentAdmin,
+  loginAdmin,
+  logoutAdmin,
+  updateAdminProfile,
+} from '../services/authService';
+import { AuthContext, UpdateProfilePayload } from './authContextInstance';
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [currentUser, setCurrentUser] = useState<User | null>(() => {
-    try {
-      const stored = localStorage.getItem(AUTH_STORAGE_KEY);
-      return stored ? JSON.parse(stored) : initialUsers[0]; // Default logged in as Alexander Wright
-    } catch {
-      return initialUsers[0];
-    }
-  });
+  const [currentUser, setCurrentUser] = useState<User | null>(null);
+  const [isAuthLoading, setIsAuthLoading] = useState<boolean>(true);
 
   useEffect(() => {
-    if (currentUser) {
-      localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(currentUser));
-    } else {
-      localStorage.removeItem(AUTH_STORAGE_KEY);
-    }
-  }, [currentUser]);
+    // Ensure no legacy auth tokens remain in localStorage
+    localStorage.removeItem('flashads_admin_token_v1');
+    localStorage.removeItem('flashads_client_admin_session_v1');
 
-  const login = (email: string): boolean => {
-    const existing = initialUsers.find(u => u.email.toLowerCase() === email.toLowerCase());
-    if (existing) {
-      setCurrentUser(existing);
-    } else {
-      // Mock log in as newly authenticated admin
-      setCurrentUser({
-        id: `usr-${Date.now()}`,
-        name: email.split('@')[0],
-        email,
-        role: 'Super Admin',
-        phone: '+1 (555) 000-1122',
-        status: 'Active',
-        avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=120&q=80',
-        lastActive: 'Just now',
+    let cancelled = false;
+    getCurrentAdmin()
+      .then((user) => {
+        if (!cancelled) setCurrentUser(user);
+      })
+      .catch(() => {
+        if (!cancelled) setCurrentUser(null);
+      })
+      .finally(() => {
+        if (!cancelled) setIsAuthLoading(false);
       });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    const handleUnauthorized = () => {
+      setCurrentUser(null);
+    };
+    window.addEventListener(UNAUTHORIZED_EVENT, handleUnauthorized);
+    return () => window.removeEventListener(UNAUTHORIZED_EVENT, handleUnauthorized);
+  }, []);
+
+  const login = useCallback(async (email: string, password: string): Promise<void> => {
+    try {
+      const { user } = await loginAdmin(email, password);
+      setCurrentUser(user);
+    } catch (error) {
+      throw new Error(extractApiError(error, 'Unable to sign in.').message);
     }
-    return true;
-  };
+  }, []);
 
-  const register = (name: string, email: string): boolean => {
-    setCurrentUser({
-      id: `usr-${Date.now()}`,
-      name,
-      email,
-      role: 'Super Admin',
-      phone: '+1 (555) 000-1122',
-      status: 'Active',
-      avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=120&q=80',
-      lastActive: 'Just now',
-    });
-    return true;
-  };
+  const logout = useCallback(async (): Promise<void> => {
+    try {
+      await logoutAdmin();
+    } finally {
+      setCurrentUser(null);
+    }
+  }, []);
 
-  const logout = () => {
-    setCurrentUser(null);
-  };
+  const updateProfile = useCallback(async (payload: UpdateProfilePayload): Promise<User> => {
+    try {
+      const updated = await updateAdminProfile(payload);
+      setCurrentUser(updated);
+      return updated;
+    } catch (error) {
+      throw new Error(extractApiError(error, 'Failed to update profile.').message);
+    }
+  }, []);
 
   return (
     <AuthContext.Provider
       value={{
         currentUser,
         isAuthenticated: !!currentUser,
+        isAuthLoading,
         login,
         logout,
-        register,
+        updateProfile,
       }}
     >
       {children}
     </AuthContext.Provider>
   );
-};
-
-export const useAuth = () => {
-  const context = useContext(AuthContext);
-  if (!context) {
-    throw new Error('useAuth must be used within an AuthProvider');
-  }
-  return context;
 };
