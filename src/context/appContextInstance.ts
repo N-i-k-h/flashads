@@ -80,6 +80,7 @@ export interface AppContextType {
     name: string;
     description?: string;
     assignedScreens?: string[];
+    items?: Array<{ contentId: string; order: number; duration?: number | null }>;
   }) => Promise<Playlist>;
   updatePlaylist: (
     playlistId: string,

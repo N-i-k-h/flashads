@@ -31,6 +31,7 @@ import {
   Tv,
   Film,
   Image as ImageIcon,
+  ListVideo,
   Lock,
   RefreshCw,
 } from 'lucide-react';
@@ -110,6 +111,7 @@ const ScreenDetailContent: React.FC<{ id: string }> = ({ id }) => {
     addContentToScreenPlaylist,
     removeContentFromScreenPlaylist,
     uploadMediaFile,
+    createPlaylist,
     updateScreen,
     deleteScreen,
     generateVerificationCode,
@@ -149,14 +151,31 @@ const ScreenDetailContent: React.FC<{ id: string }> = ({ id }) => {
   const [copiedField, setCopiedField] = useState<'code' | 'id' | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
-  // Direct screen upload modal state
+  // Direct screen upload modal state (Upload Content + Upload Playlist)
   const [isUploadModalOpen, setIsUploadModalOpen] = useState(false);
+  const [uploadModalTab, setUploadModalTab] = useState<'files' | 'playlist'>('files');
   const [uploadQueue, setUploadQueue] = useState<ScreenUploadQueueItem[]>([]);
   const [isUploadingQueue, setIsUploadingQueue] = useState(false);
   const [isDragOverUpload, setIsDragOverUpload] = useState(false);
   const [pickerRefreshNonce, setPickerRefreshNonce] = useState(0);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const uploadAbortRef = useRef<AbortController | null>(null);
+
+  // Upload Playlist tab state (Assign Existing OR Create New Playlist with media upload)
+  const [playlistModalMode, setPlaylistModalMode] = useState<'existing' | 'new'>('existing');
+  const [playlistSearch, setPlaylistSearch] = useState('');
+  const [selectedExistingPlaylistId, setSelectedExistingPlaylistId] = useState('');
+  const [isAssigningExistingPlaylist, setIsAssigningExistingPlaylist] = useState(false);
+  const [newPlaylistName, setNewPlaylistName] = useState('');
+  const [newPlaylistDescription, setNewPlaylistDescription] = useState('');
+  const [newPlaylistFiles, setNewPlaylistFiles] = useState<File[]>([]);
+  const [playlistUploadQueue, setPlaylistUploadQueue] = useState<ScreenUploadQueueItem[]>([]);
+  const [pendingPlaylistAssets, setPendingPlaylistAssets] = useState<MediaAsset[]>([]);
+  const [isCreatingPlaylistUpload, setIsCreatingPlaylistUpload] = useState(false);
+  const [playlistCreateError, setPlaylistCreateError] = useState<string | null>(null);
+  const [isDragOverPlaylistUpload, setIsDragOverPlaylistUpload] = useState(false);
+  const playlistFileInputRef = useRef<HTMLInputElement>(null);
+  const uploadBatchSeqRef = useRef(0);
 
   // Settings form state
   const [editName, setEditName] = useState('');
@@ -356,11 +375,22 @@ const ScreenDetailContent: React.FC<{ id: string }> = ({ id }) => {
     }
   };
 
-  const openUploadModal = () => {
-    if (!isUploadingQueue) {
+  const openUploadModal = (tab: 'files' | 'playlist' = 'files') => {
+    setUploadModalTab(tab);
+    if (!isUploadingQueue && !isCreatingPlaylistUpload) {
       setUploadQueue([]);
+      setPlaylistUploadQueue([]);
+      setPendingPlaylistAssets([]);
+      setPlaylistCreateError(null);
+      setNewPlaylistFiles([]);
+      setNewPlaylistName('');
+      setNewPlaylistDescription('');
+      setPlaylistSearch('');
+      setSelectedExistingPlaylistId(screen?.assignedPlaylistId || '');
+      setPlaylistModalMode(playlists.length > 0 ? 'existing' : 'new');
     }
     setIsDragOverUpload(false);
+    setIsDragOverPlaylistUpload(false);
     setIsUploadModalOpen(true);
   };
 
@@ -370,8 +400,233 @@ const ScreenDetailContent: React.FC<{ id: string }> = ({ id }) => {
       uploadAbortRef.current = null;
     }
     setIsUploadingQueue(false);
+    setIsCreatingPlaylistUpload(false);
     setIsDragOverUpload(false);
+    setIsDragOverPlaylistUpload(false);
     setIsUploadModalOpen(false);
+  };
+
+  const handleAssignExistingPlaylist = async () => {
+    if (!screen || !selectedExistingPlaylistId || isAssigningExistingPlaylist) return;
+    setIsAssigningExistingPlaylist(true);
+    setPlaylistCreateError(null);
+    try {
+      await updateScreen(screen.id, { assignedPlaylist: selectedExistingPlaylistId });
+      setDraftItems(null);
+      setIsUploadModalOpen(false);
+    } catch (err) {
+      setPlaylistCreateError(
+        err instanceof Error ? err.message : 'Failed to assign playlist to this screen.'
+      );
+    } finally {
+      setIsAssigningExistingPlaylist(false);
+    }
+  };
+
+  const stagePlaylistFiles = (fileList: FileList | File[] | null) => {
+    if (!fileList || isCreatingPlaylistUpload) return;
+    const incoming = Array.from(fileList);
+    if (playlistFileInputRef.current) {
+      playlistFileInputRef.current.value = '';
+    }
+    if (incoming.length === 0) return;
+
+    const accepted: File[] = [];
+    let rejectedMsg: string | null = null;
+    for (const file of incoming) {
+      if (!isSupportedMediaFile(file)) {
+        rejectedMsg = `"${file.name}" has an unsupported format. Use PNG, JPG, WebP, GIF, MP4, WebM, or MOV.`;
+        continue;
+      }
+      if (file.size > MAX_UPLOAD_BYTES) {
+        rejectedMsg = `"${file.name}" exceeds the 100 MB maximum upload size.`;
+        continue;
+      }
+      accepted.push(file);
+    }
+    if (accepted.length > 0) {
+      setNewPlaylistFiles((prev) => [...prev, ...accepted]);
+    }
+    setPlaylistCreateError(rejectedMsg);
+  };
+
+  const finalizeCreatePlaylistFromAssets = async (
+    trimmedName: string,
+    assets: MediaAsset[]
+  ) => {
+    if (!screen) return;
+    const itemsPayload = assets.map((asset, idx) => ({
+      contentId: asset.id,
+      order: idx + 1,
+      duration:
+        asset.type === 'video'
+          ? asset.durationSeconds && asset.durationSeconds > 0
+            ? asset.durationSeconds
+            : null
+          : screen.defaultImageDuration || 10,
+    }));
+
+    await createPlaylist({
+      name: trimmedName,
+      description: newPlaylistDescription.trim(),
+      assignedScreens: [screen.id],
+      items: itemsPayload,
+    });
+    setDraftItems(null);
+    setPendingPlaylistAssets([]);
+    setNewPlaylistFiles([]);
+    setNewPlaylistName('');
+    setNewPlaylistDescription('');
+    setPlaylistUploadQueue([]);
+    setPlaylistCreateError(null);
+    setIsUploadModalOpen(false);
+  };
+
+  const handleCreateAndUploadPlaylist = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!screen || isCreatingPlaylistUpload) return;
+    const trimmedName = newPlaylistName.trim();
+    if (!trimmedName) {
+      setPlaylistCreateError('Please enter a playlist name.');
+      return;
+    }
+    if (pendingPlaylistAssets.length === 0 && newPlaylistFiles.length === 0) {
+      setPlaylistCreateError('Add at least one image or video file for this playlist.');
+      return;
+    }
+
+    setPlaylistCreateError(null);
+    setIsCreatingPlaylistUpload(true);
+
+    // Retry path: if media already uploaded to R2, NEVER re-upload duplicate files
+    if (pendingPlaylistAssets.length > 0 && newPlaylistFiles.length === 0) {
+      try {
+        await finalizeCreatePlaylistFromAssets(trimmedName, pendingPlaylistAssets);
+      } catch (err) {
+        setPlaylistCreateError(
+          err instanceof Error
+            ? err.message
+            : 'Uploaded media is saved in Content Library, but creating the playlist failed. Click Retry.'
+        );
+      } finally {
+        setIsCreatingPlaylistUpload(false);
+      }
+      return;
+    }
+
+    const batchId = `b${++uploadBatchSeqRef.current}`;
+    const rows: ScreenUploadQueueItem[] = newPlaylistFiles.map((file, idx) => ({
+      key: `pl-${batchId}-${idx}-${file.name}`,
+      fileName: file.name,
+      fileType: inferMediaType(file),
+      sizeBytes: file.size,
+      progress: 0,
+      status: 'queued',
+    }));
+    setPlaylistUploadQueue(rows);
+
+    const collectedAssets: MediaAsset[] = [...pendingPlaylistAssets];
+    let failedCount = 0;
+    let wasAborted = false;
+
+    try {
+      for (let i = 0; i < newPlaylistFiles.length; i += 1) {
+        const file = newPlaylistFiles[i];
+        const rowKey = rows[i].key;
+        const fileType = rows[i].fileType;
+        const controller = new AbortController();
+        uploadAbortRef.current = controller;
+
+        setPlaylistUploadQueue((prev) =>
+          prev.map((row) =>
+            row.key === rowKey ? { ...row, status: 'uploading', progress: 0, error: undefined } : row
+          )
+        );
+
+        try {
+          const defaultDuration =
+            fileType === 'video' ? undefined : screen.defaultImageDuration || 10;
+          const uploadedAsset = await uploadMediaFile(
+            file,
+            {
+              orientation: screen.orientation,
+              ...(defaultDuration !== undefined ? { duration: defaultDuration } : {}),
+            },
+            (percent) => {
+              setPlaylistUploadQueue((prev) =>
+                prev.map((row) => (row.key === rowKey ? { ...row, progress: percent } : row))
+              );
+            },
+            controller.signal
+          );
+          collectedAssets.push(uploadedAsset);
+          setPickerRefreshNonce((n) => n + 1);
+          setPlaylistUploadQueue((prev) =>
+            prev.map((row) =>
+              row.key === rowKey
+                ? { ...row, status: 'done', progress: 100, uploadedAsset }
+                : row
+            )
+          );
+        } catch (err) {
+          if (controller.signal.aborted) {
+            wasAborted = true;
+            setPlaylistUploadQueue((prev) =>
+              prev.map((row) =>
+                row.key === rowKey
+                  ? { ...row, status: 'upload_failed', error: 'Upload cancelled.' }
+                  : row
+              )
+            );
+            break;
+          }
+          failedCount += 1;
+          const message = err instanceof Error ? err.message : 'Upload failed.';
+          setPlaylistUploadQueue((prev) =>
+            prev.map((row) =>
+              row.key === rowKey ? { ...row, status: 'upload_failed', error: message } : row
+            )
+          );
+        }
+      }
+
+      if (wasAborted) {
+        if (collectedAssets.length > 0) {
+          setPendingPlaylistAssets(collectedAssets);
+          setNewPlaylistFiles([]);
+        }
+        return;
+      }
+
+      if (collectedAssets.length === 0) {
+        setPlaylistCreateError('All uploads failed. Please check the files and try again.');
+        return;
+      }
+
+      // Persist uploaded assets before creating the playlist so a create failure can retry without re-uploading
+      setPendingPlaylistAssets(collectedAssets);
+      setNewPlaylistFiles([]);
+
+      try {
+        await finalizeCreatePlaylistFromAssets(trimmedName, collectedAssets);
+        if (failedCount > 0) {
+          showToast(
+            'warning',
+            'Playlist Created With Partial Uploads',
+            `${failedCount} file${failedCount === 1 ? '' : 's'} failed to upload and were skipped.`
+          );
+        }
+      } catch (err) {
+        setPlaylistCreateError(
+          err instanceof Error
+            ? err.message
+            : 'Files uploaded to Content Library, but creating the playlist failed. Click Retry Playlist Creation.'
+        );
+      }
+    } finally {
+      uploadAbortRef.current = null;
+      setIsCreatingPlaylistUpload(false);
+    }
   };
 
   const assignUploadedAssetToScreen = async (asset: MediaAsset, durationSeconds?: number) => {
@@ -443,7 +698,7 @@ const ScreenDetailContent: React.FC<{ id: string }> = ({ id }) => {
     const files = Array.from(fileList);
     if (files.length === 0) return;
 
-    const batchId = Date.now();
+    const batchId = `b${++uploadBatchSeqRef.current}`;
     const validPairs: Array<{ key: string; file: File; fileType: 'image' | 'video' }> = [];
     const entries: ScreenUploadQueueItem[] = files.map((file, idx) => {
       const key = `${batchId}-${idx}-${file.name}`;
@@ -775,15 +1030,24 @@ const ScreenDetailContent: React.FC<{ id: string }> = ({ id }) => {
           </div>
         </div>
 
-        {/* Header Actions: Upload, Hours, Settings, Delete */}
+        {/* Header Actions: Upload Content, Upload Playlist, Hours, Settings, Delete */}
         <div className="flex flex-wrap items-center gap-2 pt-2 md:pt-0 border-t md:border-t-0 border-gray-100">
           <button
             type="button"
-            onClick={openUploadModal}
+            onClick={() => openUploadModal('files')}
             className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-[#F36B32] hover:bg-[#d95a26] rounded-md shadow-xs transition-colors"
           >
             <Upload className="w-3.5 h-3.5" />
             <span>Upload Content</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => openUploadModal('playlist')}
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-[#F36B32] bg-[#FFF1E9] border border-[#F36B32]/40 hover:bg-orange-100 rounded-md transition-colors"
+          >
+            <ListVideo className="w-3.5 h-3.5" />
+            <span>Upload Playlist</span>
           </button>
 
           <button
@@ -882,11 +1146,20 @@ const ScreenDetailContent: React.FC<{ id: string }> = ({ id }) => {
                 <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
-                    onClick={openUploadModal}
+                    onClick={() => openUploadModal('files')}
                     className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#F36B32] bg-[#FFF1E9] border border-[#F36B32]/30 hover:bg-orange-100 rounded-md transition-colors"
                   >
                     <Upload className="w-3.5 h-3.5" />
                     <span>Upload Content</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => openUploadModal('playlist')}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#222222] bg-white border border-[#E5E7EB] hover:border-[#F36B32]/50 hover:bg-[#FFF1E9]/60 rounded-md transition-colors"
+                  >
+                    <ListVideo className="w-3.5 h-3.5 text-[#F36B32]" />
+                    <span>Upload Playlist</span>
                   </button>
 
                   <button
@@ -954,14 +1227,24 @@ const ScreenDetailContent: React.FC<{ id: string }> = ({ id }) => {
                     <p className="text-xs text-[#777777] max-w-xs mt-1 mb-3">
                       Upload new media directly to this screen, or click "+" on any item in the Content Library.
                     </p>
-                    <button
-                      type="button"
-                      onClick={openUploadModal}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-[#F36B32] hover:bg-[#d95a26] rounded-md transition-colors"
-                    >
-                      <Upload className="w-3.5 h-3.5" />
-                      <span>Upload Content</span>
-                    </button>
+                    <div className="flex flex-wrap items-center justify-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => openUploadModal('files')}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-[#F36B32] hover:bg-[#d95a26] rounded-md transition-colors"
+                      >
+                        <Upload className="w-3.5 h-3.5" />
+                        <span>Upload Content</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => openUploadModal('playlist')}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-[#F36B32] bg-[#FFF1E9] border border-[#F36B32]/40 hover:bg-orange-100 rounded-md transition-colors"
+                      >
+                        <ListVideo className="w-3.5 h-3.5" />
+                        <span>Upload Playlist</span>
+                      </button>
+                    </div>
                   </div>
                 ) : (
                   playlistItems.map((item, index) => (
@@ -1545,160 +1828,567 @@ const ScreenDetailContent: React.FC<{ id: string }> = ({ id }) => {
         </div>
       )}
 
-      {/* Upload Content Modal */}
+      {/* Upload Content & Upload Playlist Modal */}
       <Modal
         isOpen={isUploadModalOpen}
         onClose={closeUploadModal}
-        title="Upload Content"
-        description={`Upload images or videos directly to "${screen.name}". Files are saved once to Content Library and added to this screen automatically.`}
+        title={uploadModalTab === 'playlist' ? 'Upload Playlist' : 'Upload Content'}
+        description={
+          uploadModalTab === 'playlist'
+            ? `Assign an existing playlist or upload media files as a new playlist for "${screen.name}".`
+            : `Upload images or videos directly to "${screen.name}". Files are saved once to Content Library and added to this screen automatically.`
+        }
         maxWidth="lg"
       >
         <div className="space-y-4">
-          <div
-            onDragOver={(e) => {
-              e.preventDefault();
-              setIsDragOverUpload(true);
-            }}
-            onDragLeave={() => setIsDragOverUpload(false)}
-            onDrop={(e) => {
-              e.preventDefault();
-              setIsDragOverUpload(false);
-              void handleUploadFiles(e.dataTransfer.files);
-            }}
-            className={`border-2 border-dashed rounded-xl p-6 text-center transition-colors ${isDragOverUpload
-                ? 'border-[#F36B32] bg-[#FFF1E9]'
-                : 'border-[#E5E7EB] bg-gray-50/70 hover:border-[#F36B32]/50'
-              }`}
-          >
-            <input
-              ref={fileInputRef}
-              type="file"
-              multiple
-              accept={ACCEPTED_UPLOAD_TYPES}
-              aria-label="Choose image or video files"
-              onChange={(e) => void handleUploadFiles(e.target.files)}
-              className="hidden"
-            />
-            <div className="w-11 h-11 rounded-full bg-[#FFF1E9] text-[#F36B32] flex items-center justify-center mx-auto mb-2.5">
-              <Upload className="w-5 h-5" />
-            </div>
-            <p className="text-sm font-semibold text-[#222222]">
-              Drag &amp; drop images or videos here
-            </p>
-            <p className="text-xs text-[#777777] mt-1">
-              PNG, JPG, WebP, GIF, MP4, WebM, or MOV • Max 100 MB per file • Multiple files supported
-            </p>
+          {/* Primary mode switch: Upload Files vs Upload Playlist */}
+          <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-gray-100 border border-[#E5E7EB]">
             <button
               type="button"
-              disabled={isUploadingQueue}
-              onClick={() => fileInputRef.current?.click()}
-              className="mt-4 inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#F36B32] hover:bg-[#d95a26] rounded-lg transition-colors disabled:opacity-60"
+              disabled={isUploadingQueue || isCreatingPlaylistUpload}
+              onClick={() => setUploadModalTab('files')}
+              className={`inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold transition-all disabled:opacity-60 ${
+                uploadModalTab === 'files'
+                  ? 'bg-white text-[#F36B32] shadow-xs'
+                  : 'text-[#777777] hover:text-[#222222]'
+              }`}
             >
               <Upload className="w-3.5 h-3.5" />
-              <span>{isUploadingQueue ? 'Uploading...' : 'Select Files'}</span>
+              <span>Upload Files</span>
             </button>
-          </div>
-
-          {uploadQueue.length > 0 && (
-            <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
-              {uploadQueue.map((row) => (
-                <div
-                  key={row.key}
-                  className="p-3 rounded-lg border border-[#E5E7EB] bg-white space-y-2"
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <div className="w-8 h-8 rounded-md bg-[#FFF1E9] text-[#F36B32] flex items-center justify-center shrink-0">
-                        {row.fileType === 'video' ? (
-                          <Film className="w-4 h-4" />
-                        ) : (
-                          <ImageIcon className="w-4 h-4" />
-                        )}
-                      </div>
-                      <div className="min-w-0">
-                        <p className="text-xs font-semibold text-[#222222] truncate">
-                          {row.fileName}
-                        </p>
-                        <p className="text-[11px] text-[#777777]">
-                          {row.fileType.toUpperCase()} • {formatBytes(row.sizeBytes)}
-                        </p>
-                      </div>
-                    </div>
-
-                    <div className="shrink-0 flex items-center gap-1 text-[11px] font-medium">
-                      {row.status === 'queued' && (
-                        <span className="text-[#777777]">Queued</span>
-                      )}
-                      {row.status === 'uploading' && (
-                        <span className="inline-flex items-center gap-1 text-[#F36B32]">
-                          <Loader2 className="w-3 h-3 animate-spin" />
-                          <span>{row.progress}%</span>
-                        </span>
-                      )}
-                      {row.status === 'assigning' && (
-                        <span className="inline-flex items-center gap-1 text-[#F36B32]">
-                          <Loader2 className="w-3 h-3 animate-spin" />
-                          <span>Assigning...</span>
-                        </span>
-                      )}
-                      {row.status === 'done' && (
-                        <span className="inline-flex items-center gap-1 text-[#16A34A]">
-                          <CheckCircle2 className="w-3.5 h-3.5" />
-                          <span>Added</span>
-                        </span>
-                      )}
-                      {(row.status === 'upload_failed' || row.status === 'assign_failed') && (
-                        <span className="inline-flex items-center gap-1 text-[#DC2626]">
-                          <AlertCircle className="w-3.5 h-3.5" />
-                          <span>
-                            {row.status === 'assign_failed' ? 'Not Assigned' : 'Failed'}
-                          </span>
-                        </span>
-                      )}
-                    </div>
-                  </div>
-
-                  {(row.status === 'uploading' || row.status === 'assigning') && (
-                    <div className="w-full h-1.5 bg-gray-100 rounded-full overflow-hidden">
-                      <div
-                        className="h-full bg-[#F36B32] transition-all duration-200"
-                        style={{ width: `${row.status === 'assigning' ? 100 : row.progress}%` }}
-                      />
-                    </div>
-                  )}
-
-                  {row.error && (
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#DC2626] bg-rose-50 border border-rose-200 rounded-md px-2.5 py-1.5">
-                      <span>{row.error}</span>
-                      {row.status === 'assign_failed' && row.uploadedAsset && (
-                        <button
-                          type="button"
-                          onClick={() => void handleRetryAssignment(row.key)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-white bg-[#F36B32] hover:bg-[#d95a26] rounded transition-colors shrink-0"
-                        >
-                          <RotateCcw className="w-3 h-3" />
-                          <span>Retry Assignment</span>
-                        </button>
-                      )}
-                    </div>
-                  )}
-                </div>
-              ))}
-            </div>
-          )}
-
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-[#E5E7EB]">
-            <span className="text-[11px] text-[#777777]">
-              Files upload once to R2 and stay in Content Library.
-            </span>
             <button
               type="button"
-              onClick={closeUploadModal}
-              className="px-4 py-1.5 text-xs font-medium text-[#222222] bg-white border border-[#E5E7EB] hover:bg-gray-50 rounded-lg"
+              disabled={isUploadingQueue || isCreatingPlaylistUpload}
+              onClick={() => {
+                setUploadModalTab('playlist');
+                setPlaylistCreateError(null);
+                if (!selectedExistingPlaylistId && screen.assignedPlaylistId) {
+                  setSelectedExistingPlaylistId(screen.assignedPlaylistId);
+                }
+              }}
+              className={`inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold transition-all disabled:opacity-60 ${
+                uploadModalTab === 'playlist'
+                  ? 'bg-white text-[#F36B32] shadow-xs'
+                  : 'text-[#777777] hover:text-[#222222]'
+              }`}
             >
-              {isUploadingQueue ? 'Cancel Upload' : 'Close'}
+              <ListVideo className="w-3.5 h-3.5" />
+              <span>Upload Playlist</span>
             </button>
           </div>
+
+          {uploadModalTab === 'files' ? (
+            <>
+              <div
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  setIsDragOverUpload(true);
+                }}
+                onDragLeave={() => setIsDragOverUpload(false)}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  setIsDragOverUpload(false);
+                  void handleUploadFiles(e.dataTransfer.files);
+                }}
+                className={`border-2 border-dashed rounded-xl p-5 sm:p-6 text-center transition-colors ${isDragOverUpload
+                    ? 'border-[#F36B32] bg-[#FFF1E9]'
+                    : 'border-[#E5E7EB] bg-gray-50/70 hover:border-[#F36B32]/50'
+                  }`}
+              >
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  multiple
+                  accept={ACCEPTED_UPLOAD_TYPES}
+                  aria-label="Choose image or video files"
+                  onChange={(e) => void handleUploadFiles(e.target.files)}
+                  className="hidden"
+                />
+                <div className="w-11 h-11 rounded-full bg-[#FFF1E9] text-[#F36B32] flex items-center justify-center mx-auto mb-2.5">
+                  <Upload className="w-5 h-5" />
+                </div>
+                <p className="text-sm font-semibold text-[#222222]">
+                  Drag &amp; drop images or videos here
+                </p>
+                <p className="text-xs text-[#777777] mt-1">
+                  PNG, JPG, WebP, GIF, MP4, WebM, or MOV • Max 100 MB per file • Multiple files supported
+                </p>
+                <button
+                  type="button"
+                  disabled={isUploadingQueue}
+                  onClick={() => fileInputRef.current?.click()}
+                  className="mt-4 inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#F36B32] hover:bg-[#d95a26] rounded-lg transition-colors disabled:opacity-60"
+                >
+                  <Upload className="w-3.5 h-3.5" />
+                  <span>{isUploadingQueue ? 'Uploading...' : 'Select Files'}</span>
+                </button>
+              </div>
+
+              {uploadQueue.length > 0 && (
+                <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
+                  {uploadQueue.map((row) => (
+                    <div
+                      key={row.key}
+                      className="p-3 rounded-lg border border-[#E5E7EB] bg-white space-y-2"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <div className="w-8 h-8 rounded-md bg-[#FFF1E9] text-[#F36B32] flex items-center justify-center shrink-0">
+                            {row.fileType === 'video' ? (
+                              <Film className="w-4 h-4" />
+                            ) : (
+                              <ImageIcon className="w-4 h-4" />
+                            )}
+                          </div>
+                          <div className="min-w-0">
+                            <p className="text-xs font-semibold text-[#222222] truncate">
+                              {row.fileName}
+                            </p>
+                            <p className="text-[11px] text-[#777777]">
+                              {row.fileType.toUpperCase()} • {formatBytes(row.sizeBytes)}
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="shrink-0 flex items-center gap-1 text-[11px] font-medium">
+                          {row.status === 'queued' && (
+                            <span className="text-[#777777]">Queued</span>
+                          )}
+                          {row.status === 'uploading' && (
+                            <span className="inline-flex items-center gap-1 text-[#F36B32]">
+                              <Loader2 className="w-3 h-3 animate-spin" />
+                              <span>{row.progress}%</span>
+                            </span>
+                          )}
+                          {row.status === 'assigning' && (
+                            <span className="inline-flex items-center gap-1 text-[#F36B32]">
+                              <Loader2 className="w-3 h-3 animate-spin" />
+                              <span>Assigning...</span>
+                            </span>
+                          )}
+                          {row.status === 'done' && (
+                            <span className="inline-flex items-center gap-1 text-[#16A34A]">
+                              <CheckCircle2 className="w-3.5 h-3.5" />
+                              <span>Added</span>
+                            </span>
+                          )}
+                          {(row.status === 'upload_failed' || row.status === 'assign_failed') && (
+                            <span className="inline-flex items-center gap-1 text-[#DC2626]">
+                              <AlertCircle className="w-3.5 h-3.5" />
+                              <span>
+                                {row.status === 'assign_failed' ? 'Not Assigned' : 'Failed'}
+                              </span>
+                            </span>
+                          )}
+                        </div>
+                      </div>
+
+                      {(row.status === 'uploading' || row.status === 'assigning') && (
+                        <div className="w-full h-1.5 bg-gray-100 rounded-full overflow-hidden">
+                          <div
+                            className="h-full bg-[#F36B32] transition-all duration-200"
+                            style={{ width: `${row.status === 'assigning' ? 100 : row.progress}%` }}
+                          />
+                        </div>
+                      )}
+
+                      {row.error && (
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#DC2626] bg-rose-50 border border-rose-200 rounded-md px-2.5 py-1.5">
+                          <span>{row.error}</span>
+                          {row.status === 'assign_failed' && row.uploadedAsset && (
+                            <button
+                              type="button"
+                              onClick={() => void handleRetryAssignment(row.key)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-white bg-[#F36B32] hover:bg-[#d95a26] rounded transition-colors shrink-0"
+                            >
+                              <RotateCcw className="w-3 h-3" />
+                              <span>Retry Assignment</span>
+                            </button>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-[#E5E7EB]">
+                <span className="text-[11px] text-[#777777]">
+                  Files upload once to R2 and stay in Content Library.
+                </span>
+                <button
+                  type="button"
+                  onClick={closeUploadModal}
+                  className="px-4 py-1.5 text-xs font-medium text-[#222222] bg-white border border-[#E5E7EB] hover:bg-gray-50 rounded-lg"
+                >
+                  {isUploadingQueue ? 'Cancel Upload' : 'Close'}
+                </button>
+              </div>
+            </>
+          ) : (
+            <div className="space-y-4">
+              {/* Sub-mode switch: Existing Playlist vs Create & Upload New Playlist */}
+              <div className="flex items-center gap-2 text-xs">
+                <button
+                  type="button"
+                  disabled={isCreatingPlaylistUpload}
+                  onClick={() => {
+                    setPlaylistModalMode('existing');
+                    setPlaylistCreateError(null);
+                  }}
+                  className={`px-3 py-1.5 rounded-lg border font-semibold transition-colors ${
+                    playlistModalMode === 'existing'
+                      ? 'bg-[#FFF1E9] border-[#F36B32]/40 text-[#F36B32]'
+                      : 'bg-white border-[#E5E7EB] text-[#777777] hover:text-[#222222]'
+                  }`}
+                >
+                  Select Existing ({playlists.length})
+                </button>
+                <button
+                  type="button"
+                  disabled={isCreatingPlaylistUpload}
+                  onClick={() => {
+                    setPlaylistModalMode('new');
+                    setPlaylistCreateError(null);
+                  }}
+                  className={`px-3 py-1.5 rounded-lg border font-semibold transition-colors ${
+                    playlistModalMode === 'new'
+                      ? 'bg-[#FFF1E9] border-[#F36B32]/40 text-[#F36B32]'
+                      : 'bg-white border-[#E5E7EB] text-[#777777] hover:text-[#222222]'
+                  }`}
+                >
+                  New Playlist Upload
+                </button>
+              </div>
+
+              {playlistModalMode === 'existing' ? (
+                <div className="space-y-3">
+                  <div className="relative">
+                    <Search className="w-3.5 h-3.5 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      value={playlistSearch}
+                      onChange={(e) => setPlaylistSearch(e.target.value)}
+                      placeholder="Search existing playlists..."
+                      className="w-full pl-9 pr-3 py-2 text-xs border border-[#E5E7EB] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#F36B32] focus:border-[#F36B32]"
+                    />
+                  </div>
+
+                  {(() => {
+                    const q = playlistSearch.trim().toLowerCase();
+                    const matches = playlists.filter(
+                      (pl) =>
+                        !q ||
+                        pl.name.toLowerCase().includes(q) ||
+                        (pl.description || '').toLowerCase().includes(q)
+                    );
+                    if (playlists.length === 0) {
+                      return (
+                        <div className="text-center py-8 px-4 rounded-xl border border-dashed border-[#E5E7EB] bg-gray-50/70 space-y-2">
+                          <ListVideo className="w-7 h-7 text-[#F36B32] mx-auto" />
+                          <p className="text-xs font-semibold text-[#222222]">No playlists yet</p>
+                          <p className="text-[11px] text-[#777777]">
+                            Switch to <strong>New Playlist Upload</strong> to create one and upload media right here.
+                          </p>
+                        </div>
+                      );
+                    }
+                    if (matches.length === 0) {
+                      return (
+                        <p className="text-xs text-[#777777] text-center py-6">
+                          No playlists match your search.
+                        </p>
+                      );
+                    }
+                    return (
+                      <div className="max-h-60 overflow-y-auto border border-[#E5E7EB] rounded-xl divide-y divide-[#E5E7EB]">
+                        {matches.map((pl) => {
+                          const isSelected = selectedExistingPlaylistId === pl.id;
+                          const isCurrent = screen.assignedPlaylistId === pl.id;
+                          return (
+                            <button
+                              key={pl.id}
+                              type="button"
+                              onClick={() => setSelectedExistingPlaylistId(pl.id)}
+                              className={`w-full flex items-center justify-between gap-3 px-3.5 py-2.5 text-left transition-colors ${
+                                isSelected ? 'bg-[#FFF1E9]' : 'bg-white hover:bg-gray-50'
+                              }`}
+                            >
+                              <div className="min-w-0 flex-1">
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <span className="text-xs font-semibold text-[#222222] truncate">
+                                    {pl.name}
+                                  </span>
+                                  {isCurrent && (
+                                    <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-emerald-50 text-[#16A34A] border border-emerald-200">
+                                      Current
+                                    </span>
+                                  )}
+                                </div>
+                                <p className="text-[11px] text-[#777777] mt-0.5">
+                                  {pl.items.length} item{pl.items.length === 1 ? '' : 's'} •{' '}
+                                  {pl.totalDuration}s • {pl.assignedScreenIds?.length || 0} screen
+                                  {(pl.assignedScreenIds?.length || 0) === 1 ? '' : 's'}
+                                </p>
+                              </div>
+                              <span
+                                className={`w-5 h-5 rounded-full border flex items-center justify-center shrink-0 ${
+                                  isSelected
+                                    ? 'bg-[#F36B32] border-[#F36B32] text-white'
+                                    : 'border-[#E5E7EB]'
+                                }`}
+                              >
+                                {isSelected && <Check className="w-3 h-3" />}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    );
+                  })()}
+
+                  {playlistCreateError && (
+                    <div className="flex items-start gap-2 text-xs text-[#DC2626] bg-rose-50 border border-rose-200 rounded-lg px-3 py-2">
+                      <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                      <span>{playlistCreateError}</span>
+                    </div>
+                  )}
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-[#E5E7EB]">
+                    <button
+                      type="button"
+                      onClick={closeUploadModal}
+                      className="px-4 py-1.5 text-xs font-medium text-[#222222] bg-white border border-[#E5E7EB] hover:bg-gray-50 rounded-lg"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      disabled={
+                        !selectedExistingPlaylistId ||
+                        isAssigningExistingPlaylist ||
+                        selectedExistingPlaylistId === screen.assignedPlaylistId
+                      }
+                      onClick={() => void handleAssignExistingPlaylist()}
+                      className="inline-flex items-center gap-1.5 px-4 py-1.5 text-xs font-semibold text-white bg-[#F36B32] hover:bg-[#d95a26] rounded-lg disabled:opacity-50 transition-colors"
+                    >
+                      {isAssigningExistingPlaylist ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <ListVideo className="w-3.5 h-3.5" />
+                      )}
+                      <span>
+                        {selectedExistingPlaylistId === screen.assignedPlaylistId
+                          ? 'Already Assigned'
+                          : isAssigningExistingPlaylist
+                          ? 'Assigning...'
+                          : 'Assign Playlist'}
+                      </span>
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <form onSubmit={(e) => void handleCreateAndUploadPlaylist(e)} className="space-y-3.5">
+                  <div>
+                    <label className="block text-xs font-semibold text-[#222222] mb-1">
+                      Playlist Name <span className="text-[#DC2626]">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      maxLength={140}
+                      disabled={isCreatingPlaylistUpload}
+                      value={newPlaylistName}
+                      onChange={(e) => {
+                        setNewPlaylistName(e.target.value);
+                        setPlaylistCreateError(null);
+                      }}
+                      placeholder="e.g. Weekend Promo Loop"
+                      className="w-full px-3 py-2 text-xs border border-[#E5E7EB] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#F36B32] focus:border-[#F36B32]"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-[#222222] mb-1">
+                      Description (Optional)
+                    </label>
+                    <input
+                      type="text"
+                      maxLength={500}
+                      disabled={isCreatingPlaylistUpload}
+                      value={newPlaylistDescription}
+                      onChange={(e) => setNewPlaylistDescription(e.target.value)}
+                      placeholder="Optional note about this playlist"
+                      className="w-full px-3 py-2 text-xs border border-[#E5E7EB] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#F36B32] focus:border-[#F36B32]"
+                    />
+                  </div>
+
+                  {pendingPlaylistAssets.length === 0 && (
+                    <div
+                      onDragOver={(e) => {
+                        e.preventDefault();
+                        setIsDragOverPlaylistUpload(true);
+                      }}
+                      onDragLeave={() => setIsDragOverPlaylistUpload(false)}
+                      onDrop={(e) => {
+                        e.preventDefault();
+                        setIsDragOverPlaylistUpload(false);
+                        stagePlaylistFiles(e.dataTransfer.files);
+                      }}
+                      className={`border-2 border-dashed rounded-xl p-4 sm:p-5 text-center transition-colors ${
+                        isDragOverPlaylistUpload
+                          ? 'border-[#F36B32] bg-[#FFF1E9]'
+                          : 'border-[#E5E7EB] bg-gray-50/70 hover:border-[#F36B32]/50'
+                      }`}
+                    >
+                      <input
+                        ref={playlistFileInputRef}
+                        type="file"
+                        multiple
+                        accept={ACCEPTED_UPLOAD_TYPES}
+                        aria-label="Choose playlist media files"
+                        onChange={(e) => stagePlaylistFiles(e.target.files)}
+                        className="hidden"
+                      />
+                      <ListVideo className="w-7 h-7 text-[#F36B32] mx-auto mb-1.5" />
+                      <p className="text-xs font-semibold text-[#222222]">
+                        Select multiple images or videos for this playlist
+                      </p>
+                      <p className="text-[11px] text-[#777777] mt-0.5">
+                        Uploaded once to Content Library • Video duration detected automatically
+                      </p>
+                      <button
+                        type="button"
+                        disabled={isCreatingPlaylistUpload}
+                        onClick={() => playlistFileInputRef.current?.click()}
+                        className="mt-3 inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-[#F36B32] bg-[#FFF1E9] border border-[#F36B32]/40 hover:bg-orange-100 rounded-lg transition-colors disabled:opacity-60"
+                      >
+                        <Upload className="w-3.5 h-3.5" />
+                        <span>Add Media Files</span>
+                      </button>
+                    </div>
+                  )}
+
+                  {newPlaylistFiles.length > 0 && playlistUploadQueue.length === 0 && (
+                    <div className="space-y-1.5 max-h-40 overflow-y-auto pr-1">
+                      {newPlaylistFiles.map((file, idx) => (
+                        <div
+                          key={`${file.name}-${idx}`}
+                          className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg border border-[#E5E7EB] bg-white text-xs"
+                        >
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span className="text-[11px] font-mono text-[#777777] w-4 text-center shrink-0">
+                              {idx + 1}
+                            </span>
+                            {inferMediaType(file) === 'video' ? (
+                              <Film className="w-3.5 h-3.5 text-[#F36B32] shrink-0" />
+                            ) : (
+                              <ImageIcon className="w-3.5 h-3.5 text-[#F36B32] shrink-0" />
+                            )}
+                            <span className="truncate font-medium text-[#222222]">{file.name}</span>
+                          </div>
+                          <button
+                            type="button"
+                            disabled={isCreatingPlaylistUpload}
+                            onClick={() =>
+                              setNewPlaylistFiles((prev) => prev.filter((_, i) => i !== idx))
+                            }
+                            aria-label={`Remove ${file.name} from playlist upload`}
+                            className="p-1 text-[#777777] hover:text-[#DC2626] shrink-0"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {playlistUploadQueue.length > 0 && (
+                    <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
+                      {playlistUploadQueue.map((row) => (
+                        <div
+                          key={row.key}
+                          className="p-2.5 rounded-lg border border-[#E5E7EB] bg-white space-y-1.5"
+                        >
+                          <div className="flex items-center justify-between gap-2 text-xs">
+                            <span className="truncate font-medium text-[#222222]">
+                              {row.fileName}
+                            </span>
+                            {row.status === 'uploading' && (
+                              <span className="inline-flex items-center gap-1 text-[11px] text-[#F36B32] shrink-0">
+                                <Loader2 className="w-3 h-3 animate-spin" />
+                                {row.progress}%
+                              </span>
+                            )}
+                            {row.status === 'done' && (
+                              <span className="inline-flex items-center gap-1 text-[11px] text-[#16A34A] shrink-0">
+                                <CheckCircle2 className="w-3.5 h-3.5" />
+                                Uploaded
+                              </span>
+                            )}
+                            {row.status === 'queued' && (
+                              <span className="text-[11px] text-[#777777] shrink-0">Queued</span>
+                            )}
+                            {row.status === 'upload_failed' && (
+                              <span className="text-[11px] text-[#DC2626] shrink-0">Failed</span>
+                            )}
+                          </div>
+                          {row.status === 'uploading' && (
+                            <div className="w-full h-1.5 bg-gray-100 rounded-full overflow-hidden">
+                              <div
+                                className="h-full bg-[#F36B32] transition-all duration-200"
+                                style={{ width: `${row.progress}%` }}
+                              />
+                            </div>
+                          )}
+                          {row.error && (
+                            <p className="text-[11px] text-[#DC2626]">{row.error}</p>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {playlistCreateError && (
+                    <div className="flex items-start gap-2 text-xs text-[#DC2626] bg-rose-50 border border-rose-200 rounded-lg px-3 py-2">
+                      <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                      <span>{playlistCreateError}</span>
+                    </div>
+                  )}
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-[#E5E7EB]">
+                    <button
+                      type="button"
+                      onClick={closeUploadModal}
+                      className="px-4 py-1.5 text-xs font-medium text-[#222222] bg-white border border-[#E5E7EB] hover:bg-gray-50 rounded-lg"
+                    >
+                      {isCreatingPlaylistUpload ? 'Cancel Upload' : 'Cancel'}
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={isCreatingPlaylistUpload}
+                      className="inline-flex items-center gap-1.5 px-4 py-1.5 text-xs font-semibold text-white bg-[#F36B32] hover:bg-[#d95a26] rounded-lg disabled:opacity-60 transition-colors"
+                    >
+                      {isCreatingPlaylistUpload ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : pendingPlaylistAssets.length > 0 ? (
+                        <RotateCcw className="w-3.5 h-3.5" />
+                      ) : (
+                        <ListVideo className="w-3.5 h-3.5" />
+                      )}
+                      <span>
+                        {isCreatingPlaylistUpload
+                          ? 'Uploading Playlist...'
+                          : pendingPlaylistAssets.length > 0
+                          ? 'Retry Playlist Creation'
+                          : 'Create & Upload Playlist'}
+                      </span>
+                    </button>
+                  </div>
+                </form>
+              )}
+            </div>
+          )}
         </div>
       </Modal>
 

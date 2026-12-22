@@ -733,6 +733,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     name: string;
     description?: string;
     assignedScreens?: string[];
+    items?: Array<{ contentId: string; order: number; duration?: number | null }>;
   }): Promise<Playlist> => {
     try {
       const created = await createPlaylistApi(payload);

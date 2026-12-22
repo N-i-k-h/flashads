@@ -289,4 +289,86 @@ describe('ScreenDetailPage screen-centric upload & deletion', () => {
       )
     ).toBeInTheDocument();
   });
+
+  it('assigns an existing playlist from Upload Playlist without leaving Screen Details', async () => {
+    const secondPlaylist: Playlist = {
+      id: 'pl-202',
+      name: 'Weekend Offers',
+      items: [],
+      assignedScreenIds: [],
+      totalDuration: 0,
+      createdAt: '2026-12-05',
+      updatedAt: '2026-12-19',
+    };
+    const ctx = createMockCtx({
+      playlists: [initialPlaylist, secondPlaylist],
+      updateScreen: vi.fn().mockResolvedValue(undefined),
+    });
+    renderDetail(ctx);
+
+    fireEvent.click(screen.getAllByRole('button', { name: /upload playlist/i })[0]);
+    const dialog = screen.getByRole('dialog', { name: 'Upload Playlist' });
+    fireEvent.click(within(dialog).getByRole('button', { name: /weekend offers/i }));
+    fireEvent.click(within(dialog).getByRole('button', { name: /^assign playlist$/i }));
+
+    await waitFor(() => {
+      expect(ctx.updateScreen).toHaveBeenCalledTimes(1);
+      expect(ctx.updateScreen).toHaveBeenCalledWith('scr-101', { assignedPlaylist: 'pl-202' });
+    });
+  });
+
+  it('creates a new playlist from uploaded media and retries creation without re-uploading on failure', async () => {
+    const ctx = createMockCtx({
+      createPlaylist: vi
+        .fn()
+        .mockRejectedValueOnce(new Error('Playlist save failed'))
+        .mockResolvedValueOnce({
+          id: 'pl-new',
+          name: 'Holiday Loop',
+          items: [],
+          assignedScreenIds: ['scr-101'],
+          totalDuration: 10,
+          createdAt: '2026-12-22',
+          updatedAt: '2026-12-22',
+        }),
+    });
+    renderDetail(ctx);
+
+    fireEvent.click(screen.getAllByRole('button', { name: /upload content/i })[0]);
+    const contentDialog = screen.getByRole('dialog', { name: 'Upload Content' });
+    // Switch directly inside the Upload Content modal to Upload Playlist
+    fireEvent.click(within(contentDialog).getByRole('button', { name: /upload playlist/i }));
+
+    const dialog = screen.getByRole('dialog', { name: 'Upload Playlist' });
+    fireEvent.click(within(dialog).getByRole('button', { name: /new playlist upload/i }));
+    fireEvent.change(within(dialog).getByPlaceholderText(/weekend promo loop/i), {
+      target: { value: 'Holiday Loop' },
+    });
+
+    const fileInput = within(dialog).getByLabelText(/choose playlist media files/i);
+    const file = new File(['png-bytes'], 'promo-offer.png', { type: 'image/png' });
+    fireEvent.change(fileInput, { target: { files: [file] } });
+
+    fireEvent.click(within(dialog).getByRole('button', { name: /create & upload playlist/i }));
+
+    await waitFor(() => {
+      expect(ctx.uploadMediaFile).toHaveBeenCalledTimes(1);
+      expect(ctx.createPlaylist).toHaveBeenCalledTimes(1);
+      expect(within(dialog).getByRole('button', { name: /retry playlist creation/i })).toBeInTheDocument();
+    });
+
+    fireEvent.click(within(dialog).getByRole('button', { name: /retry playlist creation/i }));
+
+    await waitFor(() => {
+      expect(ctx.createPlaylist).toHaveBeenCalledTimes(2);
+      expect(ctx.createPlaylist).toHaveBeenLastCalledWith({
+        name: 'Holiday Loop',
+        description: '',
+        assignedScreens: ['scr-101'],
+        items: [{ contentId: uploadedAsset.id, order: 1, duration: 10 }],
+      });
+    });
+    // Must never re-upload the media file to R2 on retry
+    expect(ctx.uploadMediaFile).toHaveBeenCalledTimes(1);
+  });
 });
