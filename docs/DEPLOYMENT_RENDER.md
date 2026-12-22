@@ -175,11 +175,18 @@ Follow [ANDROID_RELEASE_GUIDE.md](ANDROID_RELEASE_GUIDE.md) for keystore setup a
 
 ## Important Render Caveats & Troubleshooting
 
-### 1. Third-Party Cookies on `*.onrender.com`
-Because `onrender.com` is on the Public Suffix List, `flashads-frontend.onrender.com` and `flashads-backend.onrender.com` are technically **cross-site**. This project sends `SameSite=None; Secure` cookies plus the `X-CSRF-Token` response header in memory (`src/services/api.ts`) so login, refresh, and mutations work on standard Chrome/Edge/Firefox.
+### 1. Same-Origin Cookies on `*.onrender.com` (Incognito, Safari, Brave, Firefox)
+Because `onrender.com` is on the Public Suffix List, `flashads-fe.onrender.com` and `flashads-be.onrender.com` are treated as **cross-site**. Chrome Incognito, iPhone Safari, Brave, and Firefox Strict block third-party cookies even with `SameSite=None; Secure`, causing `401` + `"Refresh token missing."` right after login.
 
-- **If Safari / Brave / Incognito blocks cookies:** attach custom subdomains on a single domain you own (for example `admin.yourdomain.com` → Static Site and `api.yourdomain.com` → Backend Web Service). They become **same-site (first-party)** automatically — update `CLIENT_URL` and `VITE_API_BASE_URL` accordingly.
-- Avoid proxying 100 MB multipart video uploads through a Static Site rewrite rule; direct HTTPS requests to `https://<backend>.onrender.com/api/v1` handle streaming disk-spooled uploads reliably.
+**Fix (works on `*.onrender.com` with zero custom domain, keeps full HTTP-only cookie security):**
+1. On **`flashads-fe` → Redirects/Rewrites**, add this rule **above** `/*` → `/index.html`:
+   - **Source:** `/api/v1/*`
+   - **Destination:** `https://<your-backend>.onrender.com/api/v1/*`
+   - **Action:** `Rewrite`
+2. On **`flashads-fe` → Environment**, change `VITE_API_BASE_URL` to `/api/v1` and trigger **Manual Deploy → Clear build cache & deploy**.
+3. On **`flashads-be` → Environment**, change `COOKIE_SAME_SITE` to `lax` (keep `COOKIE_SECURE=true` and `CLIENT_URL=https://<your-frontend>.onrender.com`).
+
+**Alternative (best for 100 MB video uploads):** Attach custom subdomains on one domain you own (`admin.yourdomain.com` → Static Site and `api.yourdomain.com` → Backend Web Service) so cookies become **first-party** while large uploads still go straight to the Node service.
 
 ### 2. Free-Tier Cold Starts
 - Render Free Web Services sleep after ~15 minutes of inactivity and take ~30–50 seconds to wake on the next request.
