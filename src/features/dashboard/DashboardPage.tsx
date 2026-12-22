@@ -190,7 +190,7 @@ export const DashboardPage: React.FC = () => {
       ) : null}
 
       {/* Summary Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-5 gap-3 sm:gap-4">
         {isLoading && !summary
           ? null
           : summary
@@ -241,18 +241,18 @@ export const DashboardPage: React.FC = () => {
                 <Link
                   key={card.label}
                   to={card.to}
-                  className="rounded-2xl border border-[#E5E7EB] dark:border-gray-700 bg-white dark:bg-gray-800 p-5 hover:border-[#F36B32]/50 hover:shadow-sm transition flex flex-col justify-between gap-3"
+                  className="rounded-2xl border border-[#E5E7EB] dark:border-gray-700 bg-white dark:bg-gray-800 p-4 sm:p-5 hover:border-[#F36B32]/50 hover:shadow-sm transition flex flex-col justify-between gap-2.5 sm:gap-3 last:col-span-2 lg:last:col-span-1"
                 >
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-semibold text-[#777777] dark:text-gray-400">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] sm:text-xs font-semibold text-[#777777] dark:text-gray-400">
                       {card.label}
                     </span>
-                    <span className={`p-2 rounded-xl ${card.accent}`}>
+                    <span className={`p-1.5 sm:p-2 rounded-xl shrink-0 ${card.accent}`}>
                       <Icon className="w-4 h-4" />
                     </span>
                   </div>
                   <div>
-                    <p className="text-3xl font-bold text-[#222222] dark:text-white">
+                    <p className="text-2xl sm:text-3xl font-bold text-[#222222] dark:text-white">
                       {card.value}
                     </p>
                     <p className="text-[11px] text-[#777777] dark:text-gray-400 mt-1">
@@ -339,8 +339,8 @@ export const DashboardPage: React.FC = () => {
               No screens found. Register a screen to start pairing.
             </p>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
+            <div className="overflow-x-auto -mx-5 px-5 sm:mx-0 sm:px-0">
+              <table className="w-full min-w-[480px] text-sm">
                 <thead>
                   <tr className="text-left text-[11px] font-semibold uppercase tracking-wider text-[#777777] border-b border-[#E5E7EB] dark:border-gray-700">
                     <th className="pb-2.5 pr-4">Screen</th>

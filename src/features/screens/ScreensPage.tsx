@@ -175,7 +175,7 @@ export const ScreensPage: React.FC = () => {
         {/* Action Controls Header */}
         <div className="flex flex-wrap items-center gap-2.5">
           {/* Search Box */}
-          <div className="relative flex-1 sm:w-60">
+          <div className="relative w-full sm:w-60 sm:flex-none">
             <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
@@ -201,7 +201,7 @@ export const ScreensPage: React.FC = () => {
             </button>
 
             {isFilterDropdownOpen && (
-              <div className="absolute right-0 mt-1.5 w-48 bg-white border border-gray-200 rounded-md shadow-md py-1 z-30 text-xs">
+              <div className="absolute left-0 sm:left-auto sm:right-0 mt-1.5 w-48 bg-white border border-gray-200 rounded-md shadow-md py-1 z-30 text-xs">
                 <button
                   onClick={() => { setStatusFilter('all'); setIsFilterDropdownOpen(false); }}
                   className={`w-full text-left px-3 py-1.5 hover:bg-gray-50 ${statusFilter === 'all' ? 'text-blue-600 font-semibold' : 'text-gray-700'}`}
@@ -268,7 +268,7 @@ export const ScreensPage: React.FC = () => {
           {/* Add Screen Primary Button */}
           <button
             onClick={() => setIsPairingModalOpen(true)}
-            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-md shadow-xs transition-colors"
+            className="inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-md shadow-xs transition-colors flex-1 sm:flex-none"
           >
             <Plus className="w-4 h-4" />
             <span>Add Screen</span>
@@ -452,8 +452,8 @@ export const ScreensPage: React.FC = () => {
 
       {/* Edit Screen Name Modal */}
       {editingScreen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs">
-          <div role="dialog" aria-modal="true" className="bg-white rounded-lg shadow-xl border border-gray-200 max-w-sm w-full p-5 max-h-[90vh] overflow-y-auto">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/50 backdrop-blur-xs">
+          <div role="dialog" aria-modal="true" className="bg-white rounded-lg shadow-xl border border-gray-200 max-w-sm w-full p-4 sm:p-5 max-h-[92dvh] overflow-y-auto">
             <h3 className="text-sm font-semibold text-gray-900 mb-1">Edit Screen Name</h3>
             <p className="text-xs text-gray-500 mb-4">Update display identifier for this device.</p>
             <form onSubmit={handleSaveEdit} className="space-y-4">

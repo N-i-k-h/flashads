@@ -152,7 +152,7 @@ export const PlayerSetupPage: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-[#0F172A] text-white flex flex-col justify-between px-4 py-6 sm:px-6 lg:px-8">
-      <header className="max-w-5xl w-full mx-auto flex items-center justify-between">
+      <header className="max-w-5xl w-full mx-auto flex flex-wrap items-center justify-between gap-2">
         <FlashAdsLogo size="sm" variant="dark" />
 
         <Link
@@ -164,8 +164,8 @@ export const PlayerSetupPage: React.FC = () => {
         </Link>
       </header>
 
-      <main className="flex-1 flex items-center justify-center py-10">
-        <div className="w-full max-w-lg bg-slate-900/90 border border-slate-800 rounded-2xl shadow-2xl p-6 sm:p-10">
+      <main className="flex-1 flex items-center justify-center py-6 sm:py-10">
+        <div className="w-full max-w-lg bg-slate-900/90 border border-slate-800 rounded-2xl shadow-2xl p-5 sm:p-10">
           {phase === 'success' ? (
             <div className="text-center py-6 space-y-5 animate-in fade-in duration-300">
               <div className="relative mx-auto w-20 h-20 flex items-center justify-center">
@@ -207,7 +207,7 @@ export const PlayerSetupPage: React.FC = () => {
 
               <div className="space-y-3">
                 <div
-                  className="flex items-center justify-center gap-2 sm:gap-3"
+                  className="flex items-center justify-center gap-1.5 sm:gap-3"
                   role="group"
                   aria-label="6-digit verification code"
                 >
@@ -228,7 +228,7 @@ export const PlayerSetupPage: React.FC = () => {
                       onKeyDown={(e) => handleKeyDown(index, e)}
                       onPaste={handlePaste}
                       onFocus={(e) => e.target.select()}
-                      className={`w-11 h-14 sm:w-14 sm:h-16 text-center text-2xl sm:text-3xl font-bold font-mono rounded-xl border-2 bg-slate-950/80 text-white focus:outline-none transition-all ${
+                      className={`w-10 h-12 sm:w-14 sm:h-16 text-center text-xl sm:text-3xl font-bold font-mono rounded-xl border-2 bg-slate-950/80 text-white focus:outline-none transition-all ${
                         errorTitle
                           ? 'border-rose-500/80 focus:border-rose-400 focus:ring-2 focus:ring-rose-500/30'
                           : digit

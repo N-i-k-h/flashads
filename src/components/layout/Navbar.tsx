@@ -68,7 +68,7 @@ export const Navbar: React.FC = () => {
     .toUpperCase();
 
   const navLinkClass = ({ isActive }: { isActive: boolean }) =>
-    `inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 h-full text-xs sm:text-sm font-medium transition-colors border-b-2 whitespace-nowrap ${isActive
+    `inline-flex items-center justify-center md:justify-start gap-1 sm:gap-1.5 px-1.5 sm:px-3 py-2.5 md:py-1.5 md:h-full text-[11px] sm:text-xs md:text-sm font-medium transition-colors border-b-2 whitespace-nowrap ${isActive
       ? 'text-[#F36B32] border-[#F36B32] font-semibold'
       : 'text-[#777777] hover:text-[#222222] dark:text-gray-300 dark:hover:text-white border-transparent hover:border-[#E5E7EB]'
     }`;
@@ -76,35 +76,37 @@ export const Navbar: React.FC = () => {
   return (
     <header className="sticky top-0 z-40 w-full bg-white dark:bg-gray-900 border-b border-[#E5E7EB] dark:border-gray-800">
       <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">
-        <div className="flex items-center justify-between gap-2 h-14 sm:h-16">
-          {/* Left Brand & Primary Navigation */}
-          <div className="flex items-center gap-3 sm:gap-8 h-full min-w-0">
-            <NavLink
-              to="/dashboard"
-              className="flex items-center group focus:outline-none shrink-0"
-              aria-label="Flash Ads Dashboard"
-            >
-              <FlashAdsLogo size="sm" />
-            </NavLink>
+        <div className="flex flex-wrap md:flex-nowrap items-center justify-between gap-x-3 md:gap-4 md:h-16">
+          {/* Brand Logo */}
+          <NavLink
+            to="/dashboard"
+            className="flex items-center group focus:outline-none shrink-0 h-14 md:h-full"
+            aria-label="Flash Ads Dashboard"
+          >
+            <FlashAdsLogo size="sm" />
+          </NavLink>
 
-            <nav aria-label="Primary navigation" className="flex items-center gap-0.5 sm:gap-2 h-full overflow-x-auto">
-              <NavLink to="/screens" className={navLinkClass}>
-                <Monitor className="w-4 h-4 shrink-0" />
-                <span>Screens</span>
-              </NavLink>
-              <NavLink to="/content" className={navLinkClass}>
-                <FolderOpen className="w-4 h-4 shrink-0" />
-                <span>Content / Library</span>
-              </NavLink>
-              <NavLink to="/playlists" className={navLinkClass}>
-                <ListVideo className="w-4 h-4 shrink-0" />
-                <span>Playlists</span>
-              </NavLink>
-            </nav>
-          </div>
+          {/* Primary Navigation: second full-width row on mobile, inline on md+ */}
+          <nav
+            aria-label="Primary navigation"
+            className="order-last md:order-none w-full md:w-auto flex items-center justify-around md:justify-start gap-1 md:gap-2 md:h-full md:mr-auto md:ml-4 border-t md:border-t-0 border-[#E5E7EB] dark:border-gray-800 overflow-x-auto"
+          >
+            <NavLink to="/screens" className={navLinkClass}>
+              <Monitor className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+              <span>Screens</span>
+            </NavLink>
+            <NavLink to="/content" className={navLinkClass}>
+              <FolderOpen className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+              <span>Content / Library</span>
+            </NavLink>
+            <NavLink to="/playlists" className={navLinkClass}>
+              <ListVideo className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+              <span>Playlists</span>
+            </NavLink>
+          </nav>
 
           {/* Right Controls */}
-          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-3 shrink-0 h-14 md:h-full">
             <button
               type="button"
               onClick={toggleTheme}
@@ -151,7 +153,7 @@ export const Navbar: React.FC = () => {
               {isAdminDropdownOpen && (
                 <div
                   role="menu"
-                  className="absolute right-0 mt-2 w-56 bg-white dark:bg-gray-800 rounded-xl shadow-lg border border-[#E5E7EB] dark:border-gray-700 py-1.5 z-50"
+                  className="absolute right-0 mt-2 w-56 max-w-[calc(100vw-1.5rem)] bg-white dark:bg-gray-800 rounded-xl shadow-lg border border-[#E5E7EB] dark:border-gray-700 py-1.5 z-50"
                 >
                   <div className="px-3.5 py-2 border-b border-[#E5E7EB] dark:border-gray-700">
                     <p className="text-xs font-semibold text-[#222222] dark:text-white truncate">

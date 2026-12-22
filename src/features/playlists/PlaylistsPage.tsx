@@ -221,12 +221,12 @@ export const PlaylistsPage: React.FC = () => {
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5 flex-wrap">
+        <div className="flex items-center gap-2.5 flex-wrap w-full sm:w-auto">
           <button
             type="button"
             onClick={handleRefresh}
             disabled={isRefreshing || isLoadingData}
-            className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl border border-[#E5E7EB] dark:border-gray-700 bg-white dark:bg-gray-800 text-sm font-medium text-[#222222] dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-700 disabled:opacity-60 transition"
+            className="inline-flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl border border-[#E5E7EB] dark:border-gray-700 bg-white dark:bg-gray-800 text-sm font-medium text-[#222222] dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-700 disabled:opacity-60 transition flex-1 sm:flex-none"
           >
             <RefreshCw className={`w-4 h-4 ${isRefreshing ? 'animate-spin' : ''}`} />
             Refresh
@@ -240,7 +240,7 @@ export const PlaylistsPage: React.FC = () => {
               setNewScreenIds([]);
               setCreateOpen(true);
             }}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#F36B32] hover:bg-[#d95a26] text-white text-sm font-semibold shadow-sm transition"
+            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#F36B32] hover:bg-[#d95a26] text-white text-sm font-semibold shadow-sm transition flex-1 sm:flex-none"
           >
             <Plus className="w-4 h-4" />
             Create Playlist
@@ -398,24 +398,24 @@ export const PlaylistsPage: React.FC = () => {
                     )}
                   </div>
 
-                  <div className="flex items-center justify-between text-[11px] text-[#777777] dark:text-gray-400 pt-2 border-t border-[#E5E7EB] dark:border-gray-700">
+                  <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[11px] text-[#777777] dark:text-gray-400 pt-2 border-t border-[#E5E7EB] dark:border-gray-700">
                     <span>Created: {formatDate(playlist.createdAt)}</span>
                     <span>Updated: {formatDate(playlist.updatedAt)}</span>
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2 pt-1">
+                <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 pt-1">
                   <button
                     type="button"
                     onClick={() => navigate(`/playlists/${playlist.id}`)}
-                    className="flex-1 px-3 py-2 rounded-xl bg-[#F36B32] hover:bg-[#d95a26] text-white text-xs font-semibold transition"
+                    className="flex-1 min-w-[120px] px-3 py-2 rounded-xl bg-[#F36B32] hover:bg-[#d95a26] text-white text-xs font-semibold transition"
                   >
                     Open Editor
                   </button>
                   <button
                     type="button"
                     onClick={() => openAssignModal(playlist)}
-                    className="flex-1 px-3 py-2 rounded-xl border border-[#E5E7EB] dark:border-gray-700 text-[#222222] dark:text-gray-200 hover:bg-[#FFF1E9] dark:hover:bg-gray-700 hover:border-[#F36B32]/40 text-xs font-semibold transition"
+                    className="flex-1 min-w-[120px] px-3 py-2 rounded-xl border border-[#E5E7EB] dark:border-gray-700 text-[#222222] dark:text-gray-200 hover:bg-[#FFF1E9] dark:hover:bg-gray-700 hover:border-[#F36B32]/40 text-xs font-semibold transition"
                   >
                     Assign Screens
                   </button>

@@ -61,24 +61,3 @@ export async function updateAdminProfile(payload: {
   const { admin } = response.data.data as { admin: BackendAdmin };
   return mapAdminToUser(admin);
 }
-
-export async function requestPasswordReset(email: string): Promise<{ message: string }> {
-  const response = await apiClient.post('/auth/forgot-password', { email });
-  return {
-    message:
-      response.data?.message ||
-      'If an account with that email exists, a password reset link has been sent.',
-  };
-}
-
-export async function confirmPasswordReset(
-  token: string,
-  newPassword: string
-): Promise<{ message: string }> {
-  const response = await apiClient.post('/auth/reset-password', { token, newPassword });
-  return {
-    message:
-      response.data?.message ||
-      'Password reset successfully. Please sign in with your new password.',
-  };
-}

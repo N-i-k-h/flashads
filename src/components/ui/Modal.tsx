@@ -76,7 +76,7 @@ export const Modal: React.FC<ModalProps> = ({
   };
 
   return createPortal(
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-sm">
       <div
         className="fixed inset-0"
         onClick={() => {
@@ -89,12 +89,12 @@ export const Modal: React.FC<ModalProps> = ({
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className={`relative w-full ${maxWClasses[effectiveMaxWidth]} bg-white dark:bg-gray-800 rounded-2xl shadow-2xl border border-[#E5E7EB] dark:border-gray-700 flex flex-col max-h-[92vh] overflow-hidden z-10 focus:outline-none`}
+        className={`relative w-full ${maxWClasses[effectiveMaxWidth]} bg-white dark:bg-gray-800 rounded-2xl shadow-2xl border border-[#E5E7EB] dark:border-gray-700 flex flex-col max-h-[92dvh] overflow-hidden z-10 focus:outline-none`}
       >
         {/* Header */}
-        <div className="flex items-start justify-between gap-3 px-5 sm:px-6 py-4 border-b border-[#E5E7EB] dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800/80 shrink-0">
+        <div className="flex items-start justify-between gap-3 px-4 sm:px-6 py-3.5 sm:py-4 border-b border-[#E5E7EB] dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800/80 shrink-0">
           <div className="min-w-0">
-            <h3 className="text-base sm:text-lg font-semibold text-[#222222] dark:text-white truncate">
+            <h3 className="text-base sm:text-lg font-semibold text-[#222222] dark:text-white leading-snug break-words">
               {title}
             </h3>
             {description && (
@@ -113,7 +113,7 @@ export const Modal: React.FC<ModalProps> = ({
         </div>
 
         {/* Body */}
-        <div className="p-5 sm:p-6 overflow-y-auto">{children}</div>
+        <div className="p-4 sm:p-6 overflow-y-auto">{children}</div>
       </div>
     </div>,
     document.body

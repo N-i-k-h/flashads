@@ -111,7 +111,7 @@ const SortableItemRow: React.FC<SortableItemRowProps> = ({
         )}
       </div>
 
-      <div className="flex-1 min-w-[140px]">
+      <div className="flex-1 min-w-0">
         <p className="text-sm font-medium text-[#222222] dark:text-white truncate">
           {item.filename}
         </p>
@@ -120,7 +120,7 @@ const SortableItemRow: React.FC<SortableItemRowProps> = ({
         </p>
       </div>
 
-      <div className="flex items-center gap-2 ml-auto">
+      <div className="flex items-center justify-end gap-2 w-full sm:w-auto ml-auto">
         {item.type === 'video' ? (
           <div
             className="text-xs text-[#777777] dark:text-gray-400 flex items-center gap-1.5"
@@ -894,7 +894,7 @@ const PlaylistEditorContent: React.FC<{ playlist: Playlist }> = ({ playlist }) =
               )}
             </div>
 
-            <div className="flex items-center justify-between gap-2 text-xs text-[#777777]">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#777777]">
               <span className="truncate font-medium text-[#222222] dark:text-white">
                 {activePreviewItem.filename} (
                 {activePreviewItem.durationSeconds && activePreviewItem.durationSeconds > 0

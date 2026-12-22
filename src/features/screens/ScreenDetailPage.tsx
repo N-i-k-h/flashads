@@ -726,10 +726,10 @@ const ScreenDetailContent: React.FC<{ id: string }> = ({ id }) => {
       </div>
 
       {/* Top Screen Header Banner (AbleSign Style) */}
-      <div className="bg-white border border-gray-200 rounded-lg p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div className="flex items-center gap-4">
+      <div className="bg-white border border-gray-200 rounded-lg p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div className="flex items-start sm:items-center gap-3 sm:gap-4 min-w-0">
           {/* Screen Thumbnail */}
-          <div className="relative w-24 h-16 rounded-md bg-slate-900 overflow-hidden border border-gray-200 shrink-0 flex items-center justify-center">
+          <div className="relative w-20 h-14 sm:w-24 sm:h-16 rounded-md bg-slate-900 overflow-hidden border border-gray-200 shrink-0 flex items-center justify-center">
             {screen.thumbnail ? (
               <img
                 src={screen.thumbnail}
@@ -745,17 +745,17 @@ const ScreenDetailContent: React.FC<{ id: string }> = ({ id }) => {
             />
           </div>
 
-          <div>
-            <div className="flex items-center gap-2">
-              <h1 className="text-lg font-bold text-gray-900 tracking-tight">{screen.name}</h1>
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="text-base sm:text-lg font-bold text-gray-900 tracking-tight break-words">{screen.name}</h1>
               <ScreenStatusBadge status={screen.status} />
             </div>
 
-            <p className="text-xs text-gray-500 mt-0.5">{screen.description || 'Digital signage display'}</p>
+            <p className="text-xs text-gray-500 mt-0.5 break-words">{screen.description || 'Digital signage display'}</p>
 
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-gray-400 mt-2">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-gray-400 mt-2">
               <span>Last seen: <strong className="text-gray-600 font-medium">{screen.lastSeen}</strong></span>
-              <span>•</span>
+              <span className="hidden sm:inline">•</span>
               <span className="flex items-center gap-1">
                 {screen.orientation === 'portrait' ? (
                   <>
@@ -769,7 +769,7 @@ const ScreenDetailContent: React.FC<{ id: string }> = ({ id }) => {
                   </>
                 )}
               </span>
-              <span>•</span>
+              <span className="hidden sm:inline">•</span>
               <span>Playlist: <strong className="text-gray-700 font-medium">{playlistItems.length} items ({totalDuration}s)</strong></span>
             </div>
           </div>
@@ -869,7 +869,7 @@ const ScreenDetailContent: React.FC<{ id: string }> = ({ id }) => {
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
             {/* Left Side: Screen Content (7 Cols) */}
-            <div className="lg:col-span-7 bg-white border border-[#E5E7EB] rounded-lg p-4 sm:p-5 flex flex-col min-h-[500px]">
+            <div className="lg:col-span-7 bg-white border border-[#E5E7EB] rounded-lg p-3.5 sm:p-5 flex flex-col min-h-0 lg:min-h-[500px]">
               {/* Screen Content Header */}
               <div className="flex flex-wrap items-center justify-between gap-2 pb-3.5 mb-3 border-b border-gray-100">
                 <div>
@@ -1098,7 +1098,7 @@ const ScreenDetailContent: React.FC<{ id: string }> = ({ id }) => {
             </div>
 
             {/* Right Side: Content Library (5 Cols) */}
-            <div className="lg:col-span-5 bg-white border border-[#E5E7EB] rounded-lg p-4 sm:p-5 flex flex-col min-h-[500px]">
+            <div className="lg:col-span-5 bg-white border border-[#E5E7EB] rounded-lg p-3.5 sm:p-5 flex flex-col min-h-0 lg:min-h-[500px]">
               {/* Heading */}
               <div className="flex items-center justify-between pb-3 mb-3 border-b border-gray-100">
                 <div>
@@ -1191,7 +1191,7 @@ const ScreenDetailContent: React.FC<{ id: string }> = ({ id }) => {
                       onClick={() => handleAddMedia(asset)}
                       className="flex items-center justify-between p-2 rounded-md border border-gray-100 hover:border-[#F36B32]/40 hover:bg-[#FFF1E9]/60 cursor-pointer transition-all group"
                     >
-                      <div className="flex items-center gap-2.5 min-w-0">
+                      <div className="flex items-center gap-2.5 min-w-0 flex-1">
                         <div className="relative w-12 h-9 rounded bg-slate-900 overflow-hidden shrink-0 border border-[#E5E7EB] flex items-center justify-center">
                           {asset.type === 'video' ? (
                             <Film className="w-4 h-4 text-slate-400" />
@@ -1209,8 +1209,8 @@ const ScreenDetailContent: React.FC<{ id: string }> = ({ id }) => {
                             />
                           )}
                         </div>
-                        <div className="min-w-0">
-                          <p className="text-xs font-medium text-[#222222] truncate max-w-[150px] sm:max-w-[180px]">
+                        <div className="min-w-0 flex-1">
+                          <p className="text-xs font-medium text-[#222222] truncate">
                             {asset.filename}
                           </p>
                           <p className="text-[10px] text-[#777777]">
@@ -1243,7 +1243,7 @@ const ScreenDetailContent: React.FC<{ id: string }> = ({ id }) => {
       {activeTab === 'details' && (
         <div className="space-y-6 max-w-4xl">
           {/* Pairing Details Section */}
-          <div className="bg-white border border-gray-200 rounded-lg p-6">
+          <div className="bg-white border border-gray-200 rounded-lg p-4 sm:p-6">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-gray-100 mb-5">
               <div>
                 <div className="flex items-center gap-2">
@@ -1285,8 +1285,8 @@ const ScreenDetailContent: React.FC<{ id: string }> = ({ id }) => {
 
               <div>
                 <span className="block text-gray-400 font-medium">Screen ID</span>
-                <div className="flex items-center gap-1.5 mt-0.5">
-                  <span className="font-mono text-gray-800 bg-gray-50 px-2 py-0.5 rounded border border-gray-200">
+                <div className="flex items-center gap-1.5 mt-0.5 min-w-0">
+                  <span className="font-mono text-gray-800 bg-gray-50 px-2 py-0.5 rounded border border-gray-200 break-all">
                     {screen.id}
                   </span>
                   <button
@@ -1362,8 +1362,8 @@ const ScreenDetailContent: React.FC<{ id: string }> = ({ id }) => {
                         <span className="text-[11px] font-semibold uppercase tracking-wider text-blue-700">
                           Active 6-Digit Pairing Code
                         </span>
-                        <div className="flex items-center gap-2 mt-1.5">
-                          <span className="text-2xl font-bold font-mono tracking-[0.2em] text-gray-900 bg-white px-3 py-1 rounded border border-blue-200">
+                        <div className="flex flex-wrap items-center gap-2 mt-1.5">
+                          <span className="text-xl sm:text-2xl font-bold font-mono tracking-[0.16em] sm:tracking-[0.2em] text-gray-900 bg-white px-3 py-1 rounded border border-blue-200">
                             {screen.activeVerificationCode.code}
                           </span>
                           <button
@@ -1444,7 +1444,7 @@ const ScreenDetailContent: React.FC<{ id: string }> = ({ id }) => {
           </div>
 
           {/* Screen Information Card (Existing AbleSign Info) */}
-          <div className="bg-white border border-gray-200 rounded-lg p-6">
+          <div className="bg-white border border-gray-200 rounded-lg p-4 sm:p-6">
             <div className="flex items-center justify-between pb-4 border-b border-gray-100 mb-5">
               <div>
                 <h2 className="text-base font-bold text-gray-900">Screen Information</h2>
@@ -1524,7 +1524,7 @@ const ScreenDetailContent: React.FC<{ id: string }> = ({ id }) => {
           </div>
 
           {/* Danger Zone: Delete Screen */}
-          <div className="bg-white border border-rose-200 rounded-lg p-6">
+          <div className="bg-white border border-rose-200 rounded-lg p-4 sm:p-6">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div>
                 <h2 className="text-sm font-bold text-[#DC2626]">Danger Zone</h2>
@@ -1687,7 +1687,7 @@ const ScreenDetailContent: React.FC<{ id: string }> = ({ id }) => {
             </div>
           )}
 
-          <div className="flex items-center justify-between gap-2 pt-3 border-t border-[#E5E7EB]">
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-[#E5E7EB]">
             <span className="text-[11px] text-[#777777]">
               Files upload once to R2 and stay in Content Library.
             </span>
@@ -1836,7 +1836,7 @@ const ScreenDetailContent: React.FC<{ id: string }> = ({ id }) => {
             Set when this display player turns on and turns off to conserve power and schedule broadcasts.
           </p>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="block font-semibold text-gray-700 mb-1">Start Time (Turn On)</label>
               <input
@@ -1907,22 +1907,22 @@ const ScreenDetailContent: React.FC<{ id: string }> = ({ id }) => {
 
       {/* Playlist Loop Player Modal Preview */}
       {isPreviewModalOpen && playlistItems.length > 0 && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
-          <div className="bg-black text-white rounded-lg overflow-hidden max-w-4xl w-full flex flex-col border border-gray-800 shadow-2xl">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-black/80 backdrop-blur-sm">
+          <div className="bg-black text-white rounded-lg overflow-hidden max-w-4xl w-full max-h-[94dvh] flex flex-col border border-gray-800 shadow-2xl">
             {/* Player Bar */}
-            <div className="flex items-center justify-between px-4 py-3 bg-gray-900 border-b border-gray-800">
-              <div className="flex items-center gap-2">
-                <Play className="w-4 h-4 text-emerald-400 fill-current" />
-                <span className="text-xs font-semibold text-gray-200">
+            <div className="flex items-start sm:items-center justify-between gap-2 px-3 sm:px-4 py-2.5 sm:py-3 bg-gray-900 border-b border-gray-800">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0">
+                <Play className="w-4 h-4 text-emerald-400 fill-current shrink-0" />
+                <span className="text-xs font-semibold text-gray-200 truncate">
                   Live Player Simulation — {screen.name}
                 </span>
-                <span className="text-[11px] text-gray-400">
+                <span className="text-[11px] text-gray-400 truncate max-w-full">
                   (Item {previewActiveIndex + 1} of {playlistItems.length}: {playlistItems[previewActiveIndex]?.filename})
                 </span>
               </div>
               <button
                 onClick={() => setIsPreviewModalOpen(false)}
-                className="text-gray-400 hover:text-white p-1"
+                className="text-gray-400 hover:text-white p-1 shrink-0"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -1955,10 +1955,10 @@ const ScreenDetailContent: React.FC<{ id: string }> = ({ id }) => {
               )}
 
               {/* Player Overlay Tag */}
-              <div className="absolute bottom-4 left-4 bg-black/60 backdrop-blur-md px-3 py-1.5 rounded text-xs text-white flex items-center gap-2">
-                <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-                <span>Now Playing: {playlistItems[previewActiveIndex]?.filename}</span>
-                <span className="text-gray-400">
+              <div className="absolute bottom-2.5 left-2.5 sm:bottom-4 sm:left-4 max-w-[calc(100%-1.25rem)] bg-black/60 backdrop-blur-md px-2.5 sm:px-3 py-1.5 rounded text-[11px] sm:text-xs text-white flex items-center gap-2">
+                <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0" />
+                <span className="truncate">Now Playing: {playlistItems[previewActiveIndex]?.filename}</span>
+                <span className="text-gray-400 shrink-0">
                   •{' '}
                   {playlistItems[previewActiveIndex]?.durationSeconds &&
                   playlistItems[previewActiveIndex].durationSeconds! > 0

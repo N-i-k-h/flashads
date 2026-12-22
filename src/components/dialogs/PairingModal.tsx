@@ -140,13 +140,13 @@ export const PairingModal: React.FC<PairingModalProps> = ({
     : '';
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs animate-in fade-in duration-150">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/50 backdrop-blur-xs animate-in fade-in duration-150">
       <div
-        className="bg-white rounded-lg shadow-xl border border-gray-200 max-w-lg w-full overflow-hidden"
+        className="bg-white rounded-lg shadow-xl border border-gray-200 max-w-lg w-full max-h-[92dvh] overflow-y-auto"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Modal Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-gray-100">
+        <div className="flex items-center justify-between gap-2 px-4 sm:px-6 py-3.5 sm:py-4 border-b border-gray-100">
           <div className="flex items-center space-x-2.5">
             <div className="w-8 h-8 rounded-full bg-blue-50 text-blue-600 flex items-center justify-center">
               <Tv className="w-4 h-4" />
@@ -173,7 +173,7 @@ export const PairingModal: React.FC<PairingModalProps> = ({
 
         {/* Step 1: Admin Screen Registration */}
         {step === 'register' ? (
-          <form onSubmit={handleGenerateSubmit} className="p-6 space-y-4">
+          <form onSubmit={handleGenerateSubmit} className="p-4 sm:p-6 space-y-4">
             <div>
               <label className="block text-xs font-semibold text-gray-700 mb-1">
                 Screen Name <span className="text-red-500">*</span>
@@ -210,7 +210,7 @@ export const PairingModal: React.FC<PairingModalProps> = ({
               <label className="block text-xs font-semibold text-gray-700 mb-1.5">
                 Screen Orientation
               </label>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-3">
                 <button
                   type="button"
                   onClick={() => setOrientation('landscape')}
@@ -266,8 +266,8 @@ export const PairingModal: React.FC<PairingModalProps> = ({
           </form>
         ) : (
           /* Step 2: Display Generated 6-Digit Verification Code */
-          <div className="p-6 space-y-5">
-            <div className="flex items-center justify-between gap-3 bg-gray-50 border border-gray-200 rounded-md px-3.5 py-2.5">
+          <div className="p-4 sm:p-6 space-y-5">
+            <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 bg-gray-50 border border-gray-200 rounded-md px-3.5 py-2.5">
               <div className="min-w-0">
                 <p className="text-xs font-semibold text-gray-900 truncate">
                   {liveScreen?.name || screenName}
@@ -285,11 +285,11 @@ export const PairingModal: React.FC<PairingModalProps> = ({
                 6-Digit Verification Code
               </span>
 
-              <div className="flex items-center justify-center gap-2" aria-label="Verification Code">
+              <div className="flex items-center justify-center gap-1.5 sm:gap-2" aria-label="Verification Code">
                 {(verificationCode?.code || '000000').split('').map((digit, idx) => (
                   <div
                     key={idx}
-                    className={`w-11 h-14 flex items-center justify-center rounded-lg border-2 text-2xl font-bold font-mono select-all ${
+                    className={`w-10 h-12 sm:w-11 sm:h-14 flex items-center justify-center rounded-lg border-2 text-xl sm:text-2xl font-bold font-mono select-all ${
                       expiryInfo.isExpired
                         ? 'border-rose-200 bg-rose-50 text-rose-400 line-through'
                         : 'border-blue-200 bg-blue-50/40 text-gray-900'
@@ -366,7 +366,7 @@ export const PairingModal: React.FC<PairingModalProps> = ({
               </p>
             </div>
 
-            <div className="flex items-center justify-between pt-3 border-t border-gray-100">
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-gray-100">
               <button
                 type="button"
                 onClick={handleClose}

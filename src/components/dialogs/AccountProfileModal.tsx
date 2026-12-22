@@ -85,16 +85,16 @@ export const AccountProfileModal: React.FC<AccountProfileModalProps> = ({ isOpen
       role="dialog"
       aria-modal="true"
       aria-label="Account Profile"
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/50 backdrop-blur-sm"
       onClick={() => {
         if (!isSaving) onClose();
       }}
     >
       <div
-        className="bg-white rounded-lg shadow-xl border border-gray-200 max-w-md w-full max-h-[90vh] overflow-y-auto"
+        className="bg-white rounded-lg shadow-xl border border-gray-200 max-w-md w-full max-h-[92dvh] overflow-y-auto"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between px-6 py-4 border-b border-gray-100">
+        <div className="flex items-center justify-between gap-2 px-4 sm:px-6 py-3.5 sm:py-4 border-b border-gray-100">
           <div className="flex items-center gap-2.5">
             <div className="w-8 h-8 rounded-full bg-blue-50 text-blue-600 flex items-center justify-center">
               <UserIcon className="w-4 h-4" />
@@ -114,7 +114,7 @@ export const AccountProfileModal: React.FC<AccountProfileModalProps> = ({ isOpen
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-6 space-y-4 text-xs">
+        <form onSubmit={handleSubmit} className="p-4 sm:p-6 space-y-4 text-xs">
           {error && (
             <div className="flex items-start gap-2 p-3 rounded-md bg-rose-50 border border-rose-200 text-rose-700">
               <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />

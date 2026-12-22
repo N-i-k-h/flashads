@@ -263,7 +263,7 @@ export const ContentPage: React.FC = () => {
         {/* Action Controls */}
         <div className="flex flex-wrap items-center gap-2.5">
           {/* Search Box */}
-          <div className="relative flex-1 sm:w-60">
+          <div className="relative w-full sm:w-60 sm:flex-none">
             <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
@@ -289,7 +289,7 @@ export const ContentPage: React.FC = () => {
             </button>
 
             {isFilterOpen && (
-              <div className="absolute right-0 mt-1.5 w-36 bg-white border border-gray-200 rounded-md shadow-md py-1 z-30 text-xs">
+              <div className="absolute left-0 sm:left-auto sm:right-0 mt-1.5 w-36 bg-white border border-gray-200 rounded-md shadow-md py-1 z-30 text-xs">
                 <button
                   onClick={() => { setTypeFilter('all'); setIsFilterOpen(false); }}
                   className={`w-full text-left px-3 py-1.5 hover:bg-gray-50 ${typeFilter === 'all' ? 'text-blue-600 font-semibold' : 'text-gray-700'}`}
@@ -355,7 +355,7 @@ export const ContentPage: React.FC = () => {
           {/* Upload Button */}
           <button
             onClick={() => setIsUploadModalOpen(true)}
-            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-md shadow-xs transition-colors"
+            className="inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-md shadow-xs transition-colors flex-1 sm:flex-none"
           >
             <Upload className="w-4 h-4" />
             <span>Upload Files</span>
@@ -365,7 +365,7 @@ export const ContentPage: React.FC = () => {
 
       {/* Multi-Select Toolbar if items are selected */}
       {selectedIds.length > 0 && (
-        <div className="flex items-center justify-between p-3 bg-blue-50 border border-blue-200 rounded-md text-xs text-blue-900 animate-in fade-in duration-150">
+        <div className="flex flex-wrap items-center justify-between gap-2 p-3 bg-blue-50 border border-blue-200 rounded-md text-xs text-blue-900 animate-in fade-in duration-150">
           <div className="flex items-center gap-2">
             <span className="font-semibold">{selectedIds.length}</span>
             <span>files selected</span>
@@ -664,7 +664,7 @@ export const ContentPage: React.FC = () => {
               void handleFiles(e.dataTransfer.files);
             }}
             onClick={() => fileInputRef.current?.click()}
-            className={`border-2 border-dashed rounded-lg p-8 text-center cursor-pointer transition-colors ${
+            className={`border-2 border-dashed rounded-lg p-5 sm:p-8 text-center cursor-pointer transition-colors ${
               dragOverUpload
                 ? 'border-blue-500 bg-blue-50/50'
                 : 'border-gray-300 hover:border-gray-400 bg-gray-50/50'

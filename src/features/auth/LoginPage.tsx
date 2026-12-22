@@ -49,7 +49,7 @@ export const LoginPage: React.FC = () => {
   return (
     <div className="min-h-screen w-full flex flex-col lg:flex-row bg-white font-sans">
       {/* Left Panel: White Login Form Panel */}
-      <div className="w-full lg:w-1/2 flex flex-col justify-between p-8 sm:p-12 lg:p-16 xl:p-20 bg-white">
+      <div className="w-full lg:w-1/2 flex flex-col justify-between p-5 sm:p-10 lg:p-16 xl:p-20 bg-white">
         {/* Brand Header */}
         <FlashAdsLogo size="md" variant="light" subtitle="Digital Signage Network" />
 
@@ -108,7 +108,7 @@ export const LoginPage: React.FC = () => {
               </div>
             </div>
 
-            <div className="flex items-center justify-between text-xs pt-1">
+            <div className="flex items-center text-xs pt-1">
               <label className="flex items-center gap-2 cursor-pointer text-slate-600 font-medium select-none">
                 <input
                   type="checkbox"
@@ -118,9 +118,6 @@ export const LoginPage: React.FC = () => {
                 />
                 Remember this device
               </label>
-              <Link to="/forgot-password" className="text-blue-600 hover:text-blue-800 font-semibold">
-                Forgot password?
-              </Link>
             </div>
 
             <Button
@@ -137,7 +134,7 @@ export const LoginPage: React.FC = () => {
         </div>
 
         {/* Footer */}
-        <div className="pt-6 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between text-xs text-slate-400 gap-2">
+        <div className="pt-6 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between text-center sm:text-left text-xs text-slate-400 gap-2">
           <span>&copy; 2026 Flash Ads Global Network LLC. All rights reserved.</span>
           <div className="flex items-center gap-4">
             <Link to="/privacy" className="hover:text-slate-600">Privacy Policy</Link>
@@ -147,12 +144,12 @@ export const LoginPage: React.FC = () => {
       </div>
 
       {/* Right Panel: Promotional Digital Signage Showcase */}
-      <div className="w-full lg:w-1/2 relative bg-[#0B131E] text-white flex flex-col justify-between p-8 sm:p-12 lg:p-16 xl:p-20 overflow-hidden">
+      <div className="w-full lg:w-1/2 relative bg-[#0B131E] text-white flex flex-col justify-between p-6 sm:p-12 lg:p-16 xl:p-20 overflow-hidden">
         {/* Background Atmospheric Gradient */}
         <div className="absolute inset-0 z-0 bg-[radial-gradient(circle_at_top_right,rgba(255,90,31,0.18),transparent_48%),radial-gradient(circle_at_bottom_left,rgba(32,87,213,0.22),transparent_52%)]" />
 
         {/* Center Headline */}
-        <div className="relative z-10 my-auto py-12 max-w-lg">
+        <div className="relative z-10 my-auto py-6 lg:py-12 max-w-lg">
           <h2 className="text-3xl sm:text-4xl lg:text-5xl font-black text-white leading-tight tracking-tight">
             Turn Screens Into <span className="text-[#FF5A1F]">Opportunities</span>
           </h2>

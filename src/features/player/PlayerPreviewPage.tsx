@@ -256,7 +256,7 @@ const PlayerPreviewContent: React.FC<{ screenId: string }> = ({ screenId }) => {
       <button
         type="button"
         onClick={() => setShowHud((prev) => !prev)}
-        className="fixed top-4 right-4 z-30 p-2 rounded-lg bg-black/60 hover:bg-black/80 border border-white/10 text-slate-300 hover:text-white backdrop-blur-md transition-colors"
+        className="fixed top-3 right-3 sm:top-4 sm:right-4 z-30 p-2 rounded-lg bg-black/60 hover:bg-black/80 border border-white/10 text-slate-300 hover:text-white backdrop-blur-md transition-colors"
         aria-label={showHud ? 'Hide player overlay' : 'Show player overlay'}
         title={showHud ? 'Hide player overlay' : 'Show player overlay'}
       >
@@ -265,22 +265,22 @@ const PlayerPreviewContent: React.FC<{ screenId: string }> = ({ screenId }) => {
 
       {showHud && (
         <>
-          <div className="fixed top-4 left-4 z-20 flex flex-wrap items-center gap-3 bg-black/70 backdrop-blur-md border border-white/10 rounded-xl px-3.5 py-2">
-            <div className="flex items-center gap-2">
+          <div className="fixed top-3 left-3 right-14 sm:top-4 sm:left-4 sm:right-auto z-20 flex flex-wrap items-center gap-2 sm:gap-3 bg-black/70 backdrop-blur-md border border-white/10 rounded-xl px-3 sm:px-3.5 py-2 max-w-[calc(100vw-4.5rem)]">
+            <div className="flex items-center gap-2 min-w-0">
               <FlashAdsLogo size="xs" iconOnly />
-              <span className="text-xs font-bold text-white">{screenName}</span>
+              <span className="text-xs font-bold text-white truncate">{screenName}</span>
             </div>
             <ScreenStatusBadge status={isOnline ? 'online' : 'offline'} />
             {session?.deviceId && (
-              <span className="text-[11px] font-mono text-slate-400">{session.deviceId}</span>
+              <span className="hidden sm:inline text-[11px] font-mono text-slate-400">{session.deviceId}</span>
             )}
           </div>
 
-          <div className="fixed bottom-4 left-4 right-4 z-20 flex flex-wrap items-center justify-between gap-3">
-            <div className="bg-black/70 backdrop-blur-md border border-white/10 px-3.5 py-2 rounded-xl text-xs text-white flex items-center gap-2">
-              <Play className="w-3.5 h-3.5 text-emerald-400" />
+          <div className="fixed bottom-3 left-3 right-3 sm:bottom-4 sm:left-4 sm:right-4 z-20 flex flex-wrap items-center justify-between gap-2 sm:gap-3">
+            <div className="bg-black/70 backdrop-blur-md border border-white/10 px-3 sm:px-3.5 py-2 rounded-xl text-xs text-white flex items-center gap-2 max-w-full min-w-0">
+              <Play className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
               {currentItem ? (
-                <span>
+                <span className="truncate">
                   {safeIndex + 1} / {items.length} • {currentItem.filename}
                 </span>
               ) : (

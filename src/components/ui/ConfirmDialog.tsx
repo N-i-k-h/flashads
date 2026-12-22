@@ -33,7 +33,7 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
         <p className="text-sm text-slate-600 leading-relaxed mt-1">{message}</p>
       </div>
 
-      <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-100">
+      <div className="flex flex-wrap items-center justify-end gap-2.5 sm:gap-3 pt-3 border-t border-slate-100">
         <Button variant="secondary" onClick={onClose}>
           {cancelLabel}
         </Button>

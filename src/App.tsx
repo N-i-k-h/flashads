@@ -29,12 +29,6 @@ const PlaylistEditorPage = lazy(() =>
 const LoginPage = lazy(() =>
   import('./features/auth/LoginPage').then((m) => ({ default: m.LoginPage }))
 );
-const ForgotPasswordPage = lazy(() =>
-  import('./features/auth/ForgotPasswordPage').then((m) => ({ default: m.ForgotPasswordPage }))
-);
-const ResetPasswordPage = lazy(() =>
-  import('./features/auth/ResetPasswordPage').then((m) => ({ default: m.ResetPasswordPage }))
-);
 const LegalPage = lazy(() =>
   import('./features/legal/LegalPage').then((m) => ({ default: m.LegalPage }))
 );
@@ -75,8 +69,6 @@ export const App: React.FC = () => {
                 {/* Public Authentication & Legal routes */}
                 <Route path="/login" element={<LoginPage />} />
                 <Route path="/register" element={<Navigate to="/login" replace />} />
-                <Route path="/forgot-password" element={<ForgotPasswordPage />} />
-                <Route path="/reset-password" element={<ResetPasswordPage />} />
                 <Route path="/privacy" element={<LegalPage type="privacy" />} />
                 <Route path="/terms" element={<LegalPage type="terms" />} />
 
