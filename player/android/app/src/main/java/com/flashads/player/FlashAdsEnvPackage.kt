@@ -3,10 +3,13 @@ package com.flashads.player
 import android.app.Activity
 import android.app.UiModeManager
 import android.content.Context
+import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.net.Uri
 import android.os.Build
+import android.provider.Settings
 import android.view.View
 import android.view.WindowInsets
 import android.view.WindowInsetsController
@@ -102,8 +105,13 @@ class FlashAdsDisplayModule(private val reactContext: ReactApplicationContext) :
     try {
       val prefs =
           reactContext.getSharedPreferences(BootReceiver.PREFS_NAME, Context.MODE_PRIVATE)
-      prefs.edit().putBoolean(BootReceiver.KEY_AUTO_START_ON_BOOT, enabled).apply()
-      promise.resolve(enabled)
+      val committed =
+          prefs.edit().putBoolean(BootReceiver.KEY_AUTO_START_ON_BOOT, enabled).commit()
+      if (committed) {
+        promise.resolve(enabled)
+      } else {
+        promise.reject("PREFS_ERROR", "Unable to persist auto-start preference.")
+      }
     } catch (err: Exception) {
       promise.reject("PREFS_ERROR", err.message, err)
     }
@@ -117,6 +125,46 @@ class FlashAdsDisplayModule(private val reactContext: ReactApplicationContext) :
       promise.resolve(prefs.getBoolean(BootReceiver.KEY_AUTO_START_ON_BOOT, true))
     } catch (err: Exception) {
       promise.reject("PREFS_ERROR", err.message, err)
+    }
+  }
+
+  @ReactMethod
+  fun canDrawOverlays(promise: Promise) {
+    try {
+      val granted =
+          Build.VERSION.SDK_INT < Build.VERSION_CODES.M ||
+              Settings.canDrawOverlays(reactContext)
+      promise.resolve(granted)
+    } catch (err: Exception) {
+      promise.reject("OVERLAY_CHECK_ERROR", err.message, err)
+    }
+  }
+
+  @ReactMethod
+  fun openOverlayPermissionSettings(promise: Promise) {
+    try {
+      if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
+        promise.resolve(false)
+        return
+      }
+      val packageUri = Uri.parse("package:${reactContext.packageName}")
+      val overlayIntent =
+          Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, packageUri).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+          }
+      val pm = reactContext.packageManager
+      val targetIntent =
+          if (overlayIntent.resolveActivity(pm) != null) {
+            overlayIntent
+          } else {
+            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, packageUri).apply {
+              addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+          }
+      reactContext.startActivity(targetIntent)
+      promise.resolve(true)
+    } catch (err: Exception) {
+      promise.reject("OVERLAY_SETTINGS_ERROR", err.message, err)
     }
   }
 }

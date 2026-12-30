@@ -1,4 +1,4 @@
-import React, {useState} from 'react';
+import React, { useState } from 'react';
 import {
   ActivityIndicator,
   Modal,
@@ -9,9 +9,10 @@ import {
   View,
   useWindowDimensions,
 } from 'react-native';
-import {FlashAdsHeader} from '../components/FlashAdsHeader';
-import {useTvFocusLabel} from '../services/deviceDetection';
-import {COLORS} from '../theme/colors';
+import { AutoStartBootToggle } from '../components/AutoStartBootToggle';
+import { FlashAdsHeader } from '../components/FlashAdsHeader';
+import { useTvFocusLabel } from '../services/deviceDetection';
+import { COLORS } from '../theme/colors';
 import type {
   CacheStorageStats,
   LocalPlaylistManifest,
@@ -28,6 +29,9 @@ interface AuthenticatedReadyScreenProps {
   cacheStats: CacheStorageStats;
   syncProgress: SyncProgressInfo | null;
   isSyncing: boolean;
+  optionsOpen?: boolean;
+  bootSettingVersion?: number;
+  overlayAllowed?: boolean;
   onStartPlayback: () => void;
   onSyncNow: () => Promise<void>;
   onVerifyConnection: () => Promise<void>;
@@ -35,6 +39,7 @@ interface AuthenticatedReadyScreenProps {
 }
 
 const READY_FOCUS_LABELS = [
+  'Start FlashAds app when device boots',
   'Play Ads',
   'Sync Now',
   'Verify Device Connection',
@@ -63,12 +68,15 @@ function AuthenticatedReadyScreenComponent({
   cacheStats,
   syncProgress,
   isSyncing,
+  optionsOpen = false,
+  bootSettingVersion = 0,
+  overlayAllowed,
   onStartPlayback,
   onSyncNow,
   onVerifyConnection,
   onResetPairing,
 }: AuthenticatedReadyScreenProps): React.JSX.Element {
-  const {width, height} = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
   const isLandscape = width > height;
   const isTv = credentials.runtimeDevice.useTvInterface;
   const [confirmUnpairVisible, setConfirmUnpairVisible] = useState(false);
@@ -81,6 +89,8 @@ function AuthenticatedReadyScreenComponent({
   const orientationLabel =
     credentials.orientation === 'portrait' ? 'Portrait' : 'Landscape';
 
+  const isBootToggleFocused =
+    isTv && focusedLabel === 'Start FlashAds app when device boots';
   const isPlayFocused = isTv && focusedLabel === 'Play Ads';
   const isSyncFocused = isTv && focusedLabel === 'Sync Now';
   const isVerifyFocused = isTv && focusedLabel === 'Verify Device Connection';
@@ -199,6 +209,24 @@ function AuthenticatedReadyScreenComponent({
                 <Text style={styles.infoValueOk}>Android Keystore</Text>
               </View>
             </View>
+
+            <View style={styles.bootOptionWrap}>
+              <AutoStartBootToggle
+                isTv={isTv}
+                compact
+                isFocused={isBootToggleFocused}
+                reloadKey={bootSettingVersion}
+                overlayAllowed={overlayAllowed}
+                onFocus={() =>
+                  setFocusLabel('Start FlashAds app when device boots')
+                }
+                onBlur={() =>
+                  setFocusLabel(prev =>
+                    prev === 'Start FlashAds app when device boots' ? '' : prev,
+                  )
+                }
+              />
+            </View>
           </View>
 
           <View style={isLandscape ? styles.landscapeRightCol : styles.portraitFull}>
@@ -264,7 +292,7 @@ function AuthenticatedReadyScreenComponent({
               accessibilityRole="button"
               accessibilityLabel="Play Ads"
               focusable
-              hasTVPreferredFocus={isTv && !confirmUnpairVisible}
+              hasTVPreferredFocus={isTv && !confirmUnpairVisible && !optionsOpen}
               activeOpacity={0.85}
               onFocus={() => setFocusLabel('Play Ads')}
               onPress={onStartPlayback}
@@ -432,7 +460,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 22,
     paddingVertical: 18,
     shadowColor: COLORS.orange,
-    shadowOffset: {width: 0, height: 8},
+    shadowOffset: { width: 0, height: 8 },
     shadowOpacity: 0.07,
     shadowRadius: 24,
     elevation: 4,
@@ -519,7 +547,11 @@ const styles = StyleSheet.create({
     borderColor: COLORS.border,
     paddingHorizontal: 16,
     paddingVertical: 2,
-    marginBottom: 10,
+    marginBottom: 8,
+  },
+  bootOptionWrap: {
+    width: '100%',
+    marginBottom: 8,
   },
   infoRow: {
     flexDirection: 'row',

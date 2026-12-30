@@ -22,6 +22,7 @@ interface PairingScreenProps {
   isSubmitting: boolean;
   error: PlayerApiError | null;
   onClearError: () => void;
+  onOpenOptions?: () => void;
 }
 
 const CODE_LENGTH = 6;
@@ -73,6 +74,7 @@ const KEYPAD_FOCUS_LABELS = [
   'Backspace',
   'Connect Screen',
   'Retry pairing',
+  'Player Options',
 ] as const;
 
 export function PairingScreen({
@@ -81,6 +83,7 @@ export function PairingScreen({
   isSubmitting,
   error,
   onClearError,
+  onOpenOptions,
 }: PairingScreenProps): React.JSX.Element {
   const {width, height} = useWindowDimensions();
   const isTvHardware = runtimeDevice.useTvInterface;
@@ -437,6 +440,27 @@ export function PairingScreen({
                 Detected: {runtimeDevice.runtimeLabel}
               </Text>
             </View>
+            {onOpenOptions ? (
+              <Pressable
+                testID="btn-player-options"
+                accessibilityRole="button"
+                accessibilityLabel="Player Options"
+                focusable
+                onFocus={() => setFocusedLabel('Player Options')}
+                onBlur={() =>
+                  setFocusedLabel(prev =>
+                    prev === 'Player Options' ? '' : prev,
+                  )
+                }
+                onPress={onOpenOptions}
+                style={({pressed}) => [
+                  styles.optionsButton,
+                  (focusedLabel === 'Player Options' || pressed) &&
+                    styles.optionsButtonFocused,
+                ]}>
+                <Text style={styles.optionsButtonText}>Player Options</Text>
+              </Pressable>
+            ) : null}
           </View>
 
           <View style={styles.tvRightColumn}>
@@ -477,6 +501,25 @@ export function PairingScreen({
             Detected: {runtimeDevice.runtimeLabel}
           </Text>
         </View>
+        {onOpenOptions ? (
+          <Pressable
+            testID="btn-player-options"
+            accessibilityRole="button"
+            accessibilityLabel="Player Options"
+            focusable
+            onFocus={() => setFocusedLabel('Player Options')}
+            onBlur={() =>
+              setFocusedLabel(prev => (prev === 'Player Options' ? '' : prev))
+            }
+            onPress={onOpenOptions}
+            style={({pressed}) => [
+              styles.optionsButton,
+              (focusedLabel === 'Player Options' || pressed) &&
+                styles.optionsButtonFocused,
+            ]}>
+            <Text style={styles.optionsButtonText}>Player Options</Text>
+          </Pressable>
+        ) : null}
       </View>
     </ScrollView>
   );
@@ -796,5 +839,24 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: '600',
     color: COLORS.textMuted,
+  },
+  optionsButton: {
+    marginTop: 8,
+    paddingHorizontal: 16,
+    paddingVertical: 7,
+    borderRadius: 999,
+    backgroundColor: COLORS.white,
+    borderWidth: 1.5,
+    borderColor: COLORS.orange,
+  },
+  optionsButtonFocused: {
+    backgroundColor: COLORS.orangeLight,
+    borderColor: COLORS.textDark,
+    borderWidth: 2.5,
+  },
+  optionsButtonText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: COLORS.orange,
   },
 });

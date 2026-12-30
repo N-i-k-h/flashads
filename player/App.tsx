@@ -2,6 +2,8 @@ import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {
   ActivityIndicator,
   AppState,
+  BackHandler,
+  Pressable,
   SafeAreaView,
   StatusBar,
   StyleSheet,
@@ -13,6 +15,7 @@ import NetInfo from '@react-native-community/netinfo';
 import {FlashAdsHeader} from './src/components/FlashAdsHeader';
 import {AuthenticatedReadyScreen} from './src/screens/AuthenticatedReadyScreen';
 import {PairingScreen} from './src/screens/PairingScreen';
+import {PlayerOptionsScreen} from './src/screens/PlayerOptionsScreen';
 import {
   PairingSuccessScreen,
   type PostPairingDownloadState,
@@ -22,6 +25,11 @@ import {
   detectRuntimeDevice,
   resolveAdminAssignedCategory,
 } from './src/services/deviceDetection';
+import {
+  canDrawOverlays,
+  getAutoStartOnBoot,
+  openOverlayPermissionSettings,
+} from './src/services/displayControl';
 import {
   clearManifestDatabase,
   getActiveManifest,
@@ -137,6 +145,17 @@ function App(): React.JSX.Element {
   const [connectionOnline, setConnectionOnline] = useState(true);
   const [readyNotice, setReadyNotice] = useState<string | null>(null);
   const [isCheckingSession, setIsCheckingSession] = useState(false);
+  const [showPlayerOptions, setShowPlayerOptions] = useState(false);
+  const [bootSettingVersion, setBootSettingVersion] = useState(0);
+  const [overlayAllowed, setOverlayAllowed] = useState(true);
+  const [overlayPermissionNeeded, setOverlayPermissionNeeded] = useState(false);
+  const [overlayPromptDismissed, setOverlayPromptDismissed] = useState(false);
+  const [overlayPromptError, setOverlayPromptError] = useState<string | null>(
+    null,
+  );
+  const [overlayFocusedButton, setOverlayFocusedButton] = useState<
+    'allow' | 'not_now' | null
+  >(null);
 
   const [activeManifest, setActiveManifest] =
     useState<LocalPlaylistManifest | null>(null);
@@ -977,29 +996,32 @@ function App(): React.JSX.Element {
     (stage === 'authenticated_ready' || stage === 'playing') &&
     Boolean(credentials?.screenId);
 
+  const checkOverlayRequirement = useCallback(() => {
+    Promise.all([getAutoStartOnBoot(), canDrawOverlays().catch(() => true)])
+      .then(([autoStartEnabled, allowed]) => {
+        if (!mountedRef.current) {
+          return;
+        }
+        const isAllowed = Boolean(allowed);
+        const needed = Boolean(autoStartEnabled) && !isAllowed;
+        setOverlayAllowed(isAllowed);
+        setOverlayPermissionNeeded(needed);
+        if (!needed) {
+          setOverlayPromptError(null);
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  // Single app-wide AppState listener handles both overlay-permission refresh
+  // and foreground heartbeat/playlist sync without registering duplicate listeners.
   useEffect(() => {
-    if (!isSessionActive) {
-      sessionActiveRef.current = false;
-      clearBackgroundTimers();
-      return undefined;
-    }
-
-    sessionActiveRef.current = true;
-    const now = Date.now();
-    const initialHeartbeatDelay =
-      nextHeartbeatAllowedAtRef.current > now
-        ? nextHeartbeatAllowedAtRef.current - now
-        : HEARTBEAT_CHECK_INTERVAL_MS;
-    const initialSyncDelay =
-      nextSyncAllowedAtRef.current > now
-        ? nextSyncAllowedAtRef.current - now
-        : PLAYLIST_SYNC_INTERVAL_MS;
-
-    scheduleNextHeartbeat(initialHeartbeatDelay);
-    scheduleNextSync(initialSyncDelay);
-
     const appStateSub = AppState.addEventListener('change', nextState => {
-      if (nextState !== 'active' || !sessionActiveRef.current) {
+      if (nextState !== 'active') {
+        return;
+      }
+      checkOverlayRequirement();
+      if (!sessionActiveRef.current) {
         return;
       }
       const current = credentialsRef.current;
@@ -1024,6 +1046,29 @@ function App(): React.JSX.Element {
         runPlaylistSyncRef.current(current, {background: true});
       }
     });
+    return () => appStateSub?.remove();
+  }, [checkOverlayRequirement]);
+
+  useEffect(() => {
+    if (!isSessionActive) {
+      sessionActiveRef.current = false;
+      clearBackgroundTimers();
+      return undefined;
+    }
+
+    sessionActiveRef.current = true;
+    const now = Date.now();
+    const initialHeartbeatDelay =
+      nextHeartbeatAllowedAtRef.current > now
+        ? nextHeartbeatAllowedAtRef.current - now
+        : HEARTBEAT_CHECK_INTERVAL_MS;
+    const initialSyncDelay =
+      nextSyncAllowedAtRef.current > now
+        ? nextSyncAllowedAtRef.current - now
+        : PLAYLIST_SYNC_INTERVAL_MS;
+
+    scheduleNextHeartbeat(initialHeartbeatDelay);
+    scheduleNextSync(initialSyncDelay);
 
     const netInfoUnsub = NetInfo.addEventListener(state => {
       const online =
@@ -1068,7 +1113,6 @@ function App(): React.JSX.Element {
     return () => {
       sessionActiveRef.current = false;
       clearBackgroundTimers();
-      appStateSub.remove();
       netInfoUnsub();
     };
   }, [
@@ -1287,6 +1331,59 @@ function App(): React.JSX.Element {
     }
   };
 
+  const handleOpenOptions = useCallback(() => {
+    setShowPlayerOptions(true);
+  }, []);
+
+  const handleCloseOptions = useCallback(() => {
+    setShowPlayerOptions(false);
+    setBootSettingVersion(v => v + 1);
+  }, []);
+
+  // Prompt once per app session when auto-boot is ON and "Display over other apps" is missing
+  useEffect(() => {
+    checkOverlayRequirement();
+  }, [bootSettingVersion, checkOverlayRequirement]);
+
+  const isOverlayPromptVisible =
+    overlayPermissionNeeded &&
+    !overlayPromptDismissed &&
+    !showPlayerOptions &&
+    stage !== 'booting' &&
+    stage !== 'playing';
+
+  useEffect(() => {
+    if (!isOverlayPromptVisible) {
+      return undefined;
+    }
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      setOverlayPromptDismissed(true);
+      return true;
+    });
+    return () => sub.remove();
+  }, [isOverlayPromptVisible]);
+
+  const handleAllowOverlayPermission = useCallback(async () => {
+    setOverlayPromptError(null);
+    try {
+      const opened = await openOverlayPermissionSettings();
+      if (!opened) {
+        setOverlayPromptError(
+          'Unable to open Display over other apps settings on this device.',
+        );
+      }
+    } catch {
+      setOverlayPromptError(
+        'Unable to open Display over other apps settings on this device.',
+      );
+    }
+  }, []);
+
+  const handleDismissOverlayPrompt = useCallback(() => {
+    setOverlayPromptDismissed(true);
+    setOverlayPromptError(null);
+  }, []);
+
   const handleResetPairing = useCallback(async () => {
     if (unpairingLockRef.current) {
       return;
@@ -1375,13 +1472,26 @@ function App(): React.JSX.Element {
     }
   }, [validateStoredSession]);
 
+  const showDarkPlaybackChrome = stage === 'playing' && !showPlayerOptions;
+
   return (
     <SafeAreaView style={styles.root}>
       <StatusBar
-        barStyle={stage === 'playing' ? 'light-content' : 'dark-content'}
-        backgroundColor={stage === 'playing' ? '#000000' : COLORS.background}
-        hidden={stage === 'playing'}
+        barStyle={showDarkPlaybackChrome ? 'light-content' : 'dark-content'}
+        backgroundColor={showDarkPlaybackChrome ? '#000000' : COLORS.background}
+        hidden={showDarkPlaybackChrome}
       />
+
+      <View
+        importantForAccessibility={
+          showPlayerOptions || isOverlayPromptVisible
+            ? 'no-hide-descendants'
+            : 'auto'
+        }
+        pointerEvents={
+          showPlayerOptions || isOverlayPromptVisible ? 'none' : 'auto'
+        }
+        style={[styles.stageWrap, showPlayerOptions && styles.hiddenLayer]}>
 
       {stage === 'booting' ? (
         <View style={styles.bootContainer} testID="boot-loading-view">
@@ -1424,6 +1534,7 @@ function App(): React.JSX.Element {
           isSubmitting={isSubmittingCode}
           error={pairingError}
           onClearError={handleClearPairingError}
+          onOpenOptions={handleOpenOptions}
         />
       ) : null}
 
@@ -1451,6 +1562,9 @@ function App(): React.JSX.Element {
           cacheStats={cacheStats}
           syncProgress={syncProgress}
           isSyncing={isSyncing}
+          optionsOpen={showPlayerOptions}
+          bootSettingVersion={bootSettingVersion}
+          overlayAllowed={overlayAllowed}
           onStartPlayback={handleStartPlayback}
           onSyncNow={handleSyncNow}
           onVerifyConnection={handleVerifyConnection}
@@ -1466,8 +1580,101 @@ function App(): React.JSX.Element {
           isOnline={connectionOnline}
           syncProgress={syncProgress}
           isTv={credentials.runtimeDevice.useTvInterface}
+          optionsOpen={showPlayerOptions}
+          onOpenOptions={handleOpenOptions}
           onExitPlayback={handleExitPlayback}
         />
+      ) : null}
+
+      </View>
+
+      {showPlayerOptions ? (
+        <View testID="player-options-overlay" style={styles.optionsOverlay}>
+          <PlayerOptionsScreen
+            isTv={
+              credentials?.runtimeDevice.useTvInterface ??
+              runtimeDevice.useTvInterface
+            }
+            overlayAllowed={overlayAllowed}
+            onClose={handleCloseOptions}
+          />
+        </View>
+      ) : null}
+
+      {isOverlayPromptVisible ? (
+        <View
+          testID="overlay-permission-prompt"
+          style={styles.permissionBackdrop}>
+          <View style={styles.permissionCard}>
+            <FlashAdsHeader
+              compact
+              isTv={
+                credentials?.runtimeDevice.useTvInterface ??
+                runtimeDevice.useTvInterface
+              }
+            />
+            <Text style={styles.permissionTitle}>
+              Allow Auto-Start Permission
+            </Text>
+            <Text style={styles.permissionBody}>
+              To open FlashAds automatically when the device restarts, allow
+              &quot;Display over other apps&quot; for Flash Ads in Settings.
+            </Text>
+            {overlayPromptError ? (
+              <Text
+                testID="overlay-permission-error"
+                style={styles.permissionError}>
+                {overlayPromptError}
+              </Text>
+            ) : null}
+            <View style={styles.permissionActions}>
+              <Pressable
+                testID="btn-overlay-not-now"
+                accessibilityRole="button"
+                accessibilityLabel="Not Now"
+                focusable
+                onFocus={() => setOverlayFocusedButton('not_now')}
+                onBlur={() =>
+                  setOverlayFocusedButton(prev =>
+                    prev === 'not_now' ? null : prev,
+                  )
+                }
+                onPress={handleDismissOverlayPrompt}
+                style={({pressed}) => [
+                  styles.permissionSecondaryBtn,
+                  (overlayFocusedButton === 'not_now' || pressed) &&
+                    styles.permissionSecondaryBtnFocused,
+                ]}>
+                <Text style={styles.permissionSecondaryText}>Not Now</Text>
+              </Pressable>
+              <Pressable
+                testID="btn-overlay-allow"
+                accessibilityRole="button"
+                accessibilityLabel="Allow Permission"
+                focusable
+                hasTVPreferredFocus={
+                  credentials?.runtimeDevice.useTvInterface ??
+                  runtimeDevice.useTvInterface
+                }
+                onFocus={() => setOverlayFocusedButton('allow')}
+                onBlur={() =>
+                  setOverlayFocusedButton(prev =>
+                    prev === 'allow' ? null : prev,
+                  )
+                }
+                onPress={handleAllowOverlayPermission}
+                style={({pressed}) => [
+                  styles.permissionPrimaryBtn,
+                  (overlayFocusedButton === 'allow' || pressed) &&
+                    styles.permissionPrimaryBtnFocused,
+                ]}>
+                <Text style={styles.permissionPrimaryText}>
+                  Allow Permission
+                </Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
       ) : null}
     </SafeAreaView>
   );
@@ -1477,6 +1684,103 @@ const styles = StyleSheet.create({
   root: {
     flex: 1,
     backgroundColor: COLORS.background,
+  },
+  stageWrap: {
+    flex: 1,
+  },
+  hiddenLayer: {
+    display: 'none',
+  },
+  optionsOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: COLORS.background,
+    zIndex: 50,
+    elevation: 50,
+  },
+  permissionBackdrop: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: 'rgba(15, 23, 42, 0.58)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 20,
+    zIndex: 60,
+    elevation: 60,
+  },
+  permissionCard: {
+    width: '100%',
+    maxWidth: 440,
+    backgroundColor: COLORS.white,
+    borderRadius: 24,
+    borderWidth: 1.5,
+    borderColor: COLORS.border,
+    paddingHorizontal: 24,
+    paddingVertical: 22,
+    alignItems: 'center',
+    gap: 10,
+  },
+  permissionTitle: {
+    fontSize: 20,
+    fontWeight: '800',
+    color: COLORS.textDark,
+    textAlign: 'center',
+  },
+  permissionBody: {
+    fontSize: 13,
+    lineHeight: 19,
+    color: COLORS.textMuted,
+    textAlign: 'center',
+  },
+  permissionError: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: COLORS.error,
+    textAlign: 'center',
+  },
+  permissionActions: {
+    flexDirection: 'row',
+    gap: 10,
+    width: '100%',
+    marginTop: 8,
+  },
+  permissionSecondaryBtn: {
+    flex: 1,
+    backgroundColor: COLORS.white,
+    borderRadius: 12,
+    borderWidth: 2,
+    borderColor: COLORS.orange,
+    paddingVertical: 11,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  permissionSecondaryBtnFocused: {
+    backgroundColor: COLORS.orangeLight,
+    borderColor: COLORS.textDark,
+    borderWidth: 3,
+  },
+  permissionSecondaryText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: COLORS.orangeDark,
+  },
+  permissionPrimaryBtn: {
+    flex: 1.2,
+    backgroundColor: COLORS.orange,
+    borderRadius: 12,
+    borderWidth: 2,
+    borderColor: COLORS.orange,
+    paddingVertical: 11,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  permissionPrimaryBtnFocused: {
+    backgroundColor: COLORS.orangeDark,
+    borderColor: COLORS.textDark,
+    borderWidth: 3,
+  },
+  permissionPrimaryText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: COLORS.white,
   },
   bootContainer: {
     flex: 1,

@@ -30,10 +30,12 @@ interface PlaybackScreenProps {
   isOnline: boolean;
   syncProgress: SyncProgressInfo | null;
   isTv: boolean;
+  optionsOpen?: boolean;
+  onOpenOptions?: () => void;
   onExitPlayback: () => void;
 }
 
-const PLAYBACK_FOCUS_LABELS = ['Back to Controls'] as const;
+const PLAYBACK_FOCUS_LABELS = ['Player Options', 'Back to Controls'] as const;
 
 function toLocalFileUri(localPath: string): string {
   if (/^(file|content|https?):\/\//i.test(localPath)) {
@@ -49,6 +51,8 @@ function PlaybackScreenComponent({
   isOnline,
   syncProgress,
   isTv,
+  optionsOpen = false,
+  onOpenOptions,
   onExitPlayback,
 }: PlaybackScreenProps): React.JSX.Element {
   const manifestSignature = useMemo(
@@ -109,23 +113,26 @@ function PlaybackScreenComponent({
 
   // Hardware BACK button returns cleanly to Player Ready controls on Phone & TV
   useEffect(() => {
+    if (optionsOpen) {
+      return undefined;
+    }
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
       onExitPlayback();
       return true;
     });
     return () => subscription.remove();
-  }, [onExitPlayback]);
+  }, [onExitPlayback, optionsOpen]);
 
-  // Auto-hide HUD after 5 seconds when actively playing media
+  // Auto-hide HUD after 5 seconds when actively playing media (pause while Player Options modal is open)
   useEffect(() => {
-    if (!showControlsHud || verifiedItems.length === 0) {
+    if (!showControlsHud || optionsOpen || verifiedItems.length === 0) {
       return undefined;
     }
     const timer = setTimeout(() => {
       setShowControlsHud(false);
     }, 5000);
     return () => clearTimeout(timer);
-  }, [showControlsHud, verifiedItems.length]);
+  }, [optionsOpen, showControlsHud, verifiedItems.length]);
 
   const playableItems = useMemo(
     () =>
@@ -160,17 +167,23 @@ function PlaybackScreenComponent({
     [playableItems],
   );
 
-  // Image playback timer based on configured duration
+  // Image playback timer based on configured duration (paused while Player Options is open)
   useEffect(() => {
-    if (!currentItem || currentItem.fileType !== 'image') {
+    if (optionsOpen || !currentItem || currentItem.fileType !== 'image') {
       return undefined;
     }
     const durationMs = Math.max(1, Number(currentItem.duration) || 10) * 1000;
     const timer = setTimeout(advanceNext, durationMs);
     return () => clearTimeout(timer);
-  }, [advanceNext, currentItem, loopCycle]);
+  }, [advanceNext, currentItem, loopCycle, optionsOpen]);
 
+  const isOptionsFocused = isTv && focusLabel === 'Player Options';
   const isExitFocused = isTv && focusLabel === 'Back to Controls';
+
+  // Hide SurfaceView media & focusable HUD while Player Options is open without resetting playback state
+  if (optionsOpen) {
+    return <View style={styles.hiddenStage} />;
+  }
 
   if (!currentItem) {
     const isDownloading = syncProgress?.phase === 'downloading';
@@ -269,21 +282,45 @@ function PlaybackScreenComponent({
               {safeIndex + 1}/{playableItems.length}: {currentItem.fileName}
             </Text>
           </View>
-          <TouchableOpacity
-            testID="btn-exit-playback"
-            accessibilityRole="button"
-            accessibilityLabel="Back to Controls"
-            focusable
-            hasTVPreferredFocus={isTv}
-            activeOpacity={0.85}
-            onFocus={() => setFocusLabel('Back to Controls')}
-            onPress={onExitPlayback}
-            style={[
-              styles.hudExitButton,
-              isExitFocused && styles.exitButtonFocused,
-            ]}>
-            <Text style={styles.hudExitText}>Controls</Text>
-          </TouchableOpacity>
+          <View style={styles.hudActions}>
+            {onOpenOptions ? (
+              <TouchableOpacity
+                testID="btn-playback-options"
+                accessibilityRole="button"
+                accessibilityLabel="Player Options"
+                focusable
+                activeOpacity={0.85}
+                onFocus={() => setFocusLabel('Player Options')}
+                onPress={onOpenOptions}
+                style={[
+                  styles.hudOptionsButton,
+                  isOptionsFocused && styles.hudOptionsButtonFocused,
+                ]}>
+                <Text
+                  style={[
+                    styles.hudOptionsText,
+                    isOptionsFocused && styles.hudOptionsTextFocused,
+                  ]}>
+                  Player Options
+                </Text>
+              </TouchableOpacity>
+            ) : null}
+            <TouchableOpacity
+              testID="btn-exit-playback"
+              accessibilityRole="button"
+              accessibilityLabel="Back to Controls"
+              focusable
+              hasTVPreferredFocus={isTv && !optionsOpen}
+              activeOpacity={0.85}
+              onFocus={() => setFocusLabel('Back to Controls')}
+              onPress={onExitPlayback}
+              style={[
+                styles.hudExitButton,
+                isExitFocused && styles.hudExitButtonFocused,
+              ]}>
+              <Text style={styles.hudExitText}>Controls</Text>
+            </TouchableOpacity>
+          </View>
         </View>
       ) : null}
     </Pressable>
@@ -293,6 +330,10 @@ function PlaybackScreenComponent({
 export const PlaybackScreen = React.memo(PlaybackScreenComponent);
 
 const styles = StyleSheet.create({
+  hiddenStage: {
+    flex: 1,
+    backgroundColor: COLORS.background,
+  },
   stageRoot: {
     flex: 1,
     backgroundColor: '#000000',
@@ -338,6 +379,32 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '600',
   },
+  hudActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  hudOptionsButton: {
+    backgroundColor: COLORS.white,
+    borderRadius: 10,
+    borderWidth: 2,
+    borderColor: COLORS.orange,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+  },
+  hudOptionsButtonFocused: {
+    backgroundColor: COLORS.orangeLight,
+    borderColor: COLORS.white,
+    borderWidth: 3,
+  },
+  hudOptionsText: {
+    color: COLORS.orangeDark,
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  hudOptionsTextFocused: {
+    color: COLORS.orangeDark,
+  },
   hudExitButton: {
     backgroundColor: COLORS.orange,
     borderRadius: 10,
@@ -345,6 +412,11 @@ const styles = StyleSheet.create({
     borderColor: COLORS.orange,
     paddingHorizontal: 14,
     paddingVertical: 6,
+  },
+  hudExitButtonFocused: {
+    backgroundColor: COLORS.orangeDark,
+    borderColor: COLORS.white,
+    borderWidth: 3,
   },
   hudExitText: {
     color: COLORS.white,

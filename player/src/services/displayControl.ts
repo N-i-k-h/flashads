@@ -7,6 +7,8 @@ interface NativeFlashAdsDisplay {
   setOrientationMode(mode: string): void;
   setAutoStartEnabled?(enabled: boolean): Promise<boolean>;
   isAutoStartEnabled?(): Promise<boolean>;
+  canDrawOverlays?(): Promise<boolean>;
+  openOverlayPermissionSettings?(): Promise<boolean>;
 }
 
 function getDisplayModule(): NativeFlashAdsDisplay | undefined {
@@ -30,9 +32,34 @@ export function setPlaybackDisplayMode(
   }
 }
 
-export async function setAutoStartOnBoot(enabled: boolean): Promise<void> {
+export async function getAutoStartOnBoot(): Promise<boolean> {
   const native = getDisplayModule();
-  if (native?.setAutoStartEnabled) {
-    await native.setAutoStartEnabled(enabled);
+  if (native?.isAutoStartEnabled) {
+    return Boolean(await native.isAutoStartEnabled());
   }
+  return true;
+}
+
+export async function setAutoStartOnBoot(enabled: boolean): Promise<boolean> {
+  const native = getDisplayModule();
+  if (!native?.setAutoStartEnabled) {
+    return enabled;
+  }
+  return Boolean(await native.setAutoStartEnabled(enabled));
+}
+
+export async function canDrawOverlays(): Promise<boolean> {
+  const native = getDisplayModule();
+  if (!native?.canDrawOverlays) {
+    return true;
+  }
+  return Boolean(await native.canDrawOverlays());
+}
+
+export async function openOverlayPermissionSettings(): Promise<boolean> {
+  const native = getDisplayModule();
+  if (!native?.openOverlayPermissionSettings) {
+    return false;
+  }
+  return Boolean(await native.openOverlayPermissionSettings());
 }
